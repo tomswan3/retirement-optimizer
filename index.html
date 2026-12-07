@@ -69,6 +69,24 @@
   </div>
 
   <div class="panel">
+    <div class="eyebrow">Optimizer — searches exit date, stop-work age, bridge, SS claim age and rental sale for the chosen goal</div>
+    <div class="row" style="margin-top:8px">
+      <select id="optObj" style="background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:6px;font:12.5px ui-monospace,monospace">
+        <option value="asap">Retire ASAP on a floor</option>
+        <option value="maxfloor">Max guaranteed floor (keep my dates)</option>
+        <option value="estate">Max estate on a floor</option>
+        <option value="smooth">Smoothest income on a floor</option>
+      </select>
+      <label class="eyebrow" style="display:flex;align-items:center;gap:6px">Floor $<input id="optFloor" type="number" step="5000" value="210000" style="width:90px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:5px;font:12.5px ui-monospace,monospace"></label>
+      <label class="eyebrow" style="display:flex;align-items:center;gap:6px"><input id="optStress" type="checkbox" checked> must survive 2% stress</label>
+      <button id="btnOpt">Run optimizer</button>
+      <span class="eyebrow" id="optStatus"></span>
+    </div>
+    <div id="optOut" style="margin-top:8px"></div>
+    <div class="foot" style="margin-top:6px">The floor is checked against EVERY year of income from military exit to the plan age (monthly, annualized) — not phase averages. SS claim ages are tried with actuarially adjusted amounts derived from your SS inputs. Withdrawal rate stays at your slider value. Apply writes the winning values to the sliders; the exit date is read from that row of the table below.</div>
+  </div>
+
+  <div class="panel">
     <div class="eyebrow">Total money from earliest exit to planning age (2026 dollars) vs. exit date</div>
     <svg id="chart1" viewBox="0 0 1000 340" width="100%"></svg>
   </div>
@@ -199,6 +217,7 @@ function evaluate(retIdx, P) {
   const e1 = Math.min(drawIdx, ssIdx), e2 = Math.max(drawIdx, ssIdx);      // first / second retirement-income event
   const A0 = workEnd, A1 = e1, B0 = Math.max(workEnd, e1), B1 = e2, C0 = Math.max(workEnd, e2);
   let total=0, npv=0, nest=P.nest0, nest65=0, wS=0,wN=0, aS=0,aN=0,bS=0,bN=0,cS=0,cN=0, outIdx=null, drawMo=0, hpShort=false;
+  let minPost=1/0, maxDrop=0, prevCash=null;
   const M={lo:1/0,hi:-1/0}, W={lo:1/0,hi:-1/0}, A={lo:1/0,hi:-1/0}, B={lo:1/0,hi:-1/0}, C={lo:1/0,hi:-1/0};
   let mN=0;
   const span=(o,c)=>{ if(c<o.lo)o.lo=c; if(c>o.hi)o.hi=c; };
@@ -221,6 +240,8 @@ function evaluate(retIdx, P) {
       nest = nest*rm;
       if (nest > 0) { const w = Math.min(drawMo, nest); cash += w*gDraw; nest -= w; if (nest <= 0.5 && outIdx===null) outIdx = i; }
     }
+    if (i >= retIdx) { if (cash < minPost) minPost = cash;
+      if (prevCash !== null && prevCash - cash > maxDrop) maxDrop = prevCash - cash; prevCash = cash; }
     if (i < retIdx) { mN++; span(M,cash); }                                  // still in uniform (now → exit)
     if (i >= retIdx && i < civEnd) { wS += cash; wN++; span(W,cash); }
     if (i >= A0 && i < A1) { aS += cash; aN++; span(A,cash); }
@@ -234,7 +255,7 @@ function evaluate(retIdx, P) {
   const rng=(o,n)=> n ? [o.lo*12, o.hi*12] : null;
   const phMr=rng(M,mN), phWr=rng(W,wN), phAr=rng(A,aN), phBr=rng(B,bN), phCr=rng(C,cN);
   const income65 = cN ? cS/cN*12 : (pensionMo + vaEff + (isFinite(sellIdx)?0:P.rent))*12 + nest65*P.wd*gDraw + P.ss*gSS;   // steady state: both flowing
-  return { total, npv, nest: nest65, nestEnd, outAge, income65, phW, phA, phB, phMr, phWr, phAr, phBr, phCr, hpShort, pension: pensionMo*12, high3: high3(retIdx,P), mult: multiplier(retIdx,P) };
+  return { total, npv, nest: nest65, nestEnd, outAge, income65, minPost: minPost*12, maxDrop: maxDrop*12, phW, phA, phB, phMr, phWr, phAr, phBr, phCr, hpShort, pension: pensionMo*12, high3: high3(retIdx,P), mult: multiplier(retIdx,P) };
 }
 
 function params() {
@@ -361,6 +382,75 @@ function compute() {
   document.getElementById("foot").innerHTML =
     `<b>Model.</b> All income is expressed in PRE-TAX SALARY-EQUIVALENT dollars (the RMC convention): tax-free streams — BAH/BAS, VA disability, the untaxed 15% of Social Security, the Roth share of draws — are grossed up by the marginal tax rate, while ordinary taxable income (basic pay, civilian salary, pension, rental) passes at face value; set the rate to 0% to compare raw check amounts instead. Active-duty comp (2026 basic pay table + grossed-up allowances) until exit · civilian salary from exit to the stop-work age, compounding at the real raise rate · High-3 pension = 2.5% × years of service × average of highest 36 months of basic pay, COLA-protected (flat in real dollars) from exit to the planning age. VA disability: at a 50%+ rating it stacks fully on the pension (CRDP); below 50% it offsets the pension and only its tax-free status counts. The pension itself is federally taxable. Rental income is net of expenses from the start year; home equity is counted only if a sell year is set (80% of appreciated value minus remaining loan joins investments; rent ends). Investments start at today's balance, grow at the real return, receive savings each month until the draw age (a percentage of income while serving and after civilian work ends; everything above the live-on cap while in the civilian job), optionally pay a fixed \"bridge\" amount from the end of civilian work until the later of the draw age and the SS start age (the sustainable withdrawal begins at that hand-off), then pay out a fixed real amount (withdrawal rate × balance at the draw age) while continuing to compound; if the balance hits zero, withdrawals stop and income drops accordingly. Social Security starts at the chosen age and is included in totals from then on. \"Mil yrs\" is the range of annual income (basic pay + grossed-up allowances + rental) from today until that exit date. \"Working yrs\" is the average annual income (salary + pension + VA + rental once started) while holding the civilian job — the pool your civilian-years savings come out of. "If 2% real" re-runs that exit with investment returns forced to 2% real (a 1966–82 / 2000–13-style era) — the direct sequence-risk test: a plan is robust when this column survives, whatever the base case shows. Both final nest-egg columns are colored by their ratio to the draw-start balance (a sequence-risk margin rule): green ≥ 50%, yellow 30–50%, red below 30% or depleted — hover the cell for the exact ratio. Phase columns show the RANGE of annual income (lowest–highest year) within each window; the target check, header card, and charts use the steady-state average. Windows: end of civilian work (or exit, if later) → first of {draw age, SS age}; first → second; second → planning age. Columns re-order automatically if SS precedes the draw. \"—\" means the phase has zero length. Enter every dollar input in TODAY'S dollars — COLA'd streams (pension, SS, VA) and inflation-tracking ones (BAH, rents, T&I) hold their real value automatically, and the mortgage rate is the only nominal input (its fixed payment is shown melting in real terms). Everything is in constant 2026 dollars and pre-tax. Retiring in a new grade with &lt;3 yrs time-in-grade may mean the retired <em>grade</em> is the lower one (2-yr waiver possible) — the pension math is unaffected. House purchase: only the down payment touches the simulation (it leaves investments at the buy month — watch the nest-egg columns); the monthly P&I + taxes/insurance shown is for sizing your income target against it, not subtracted from income — set your target to cover it. P&I is fixed in nominal dollars, so inflation (≈2.5%/yr) erodes it in real terms; taxes and insurance scale with home value and stay roughly constant real. Pay table: <a href="https://www.navycs.com/charts/2026-military-pay-chart.html" target="_blank" rel="noopener">2026 DFAS rates</a>. Not financial advice — a planning tool.`;
 }
+
+// ============================ OPTIMIZER ============================
+const SSF = {62:0.70,63:0.75,64:0.80,65:0.8667,66:0.9333,67:1,68:1.08,69:1.16,70:1.24};
+function ssAt(age){ const b67 = (+S.ss)/(SSF[+S.ssAge]||1); return Math.round(b67*(SSF[age]||1)/1000)*1000; }
+
+function optCombos(P){
+  const exits=[]; for(let i=P.firstIdx;i<=P.lastIdx;i++) if(i%12===6||i===P.firstIdx||i===P.lastIdx) exits.push(i);
+  const obj=document.getElementById("optObj").value;
+  const combos=[];
+  const bridges=[0,20000,40000,60000,80000,100000,120000,140000,160000];
+  const ssAges=obj==="maxfloor"?[+S.ssAge]:[62,67,70];
+  const sells=[2026,2035,2045,2050,2058];
+  for(const ex of exits){
+    const exitAge=Math.ceil((ex-P.birthIdx)/12);
+    const ces = obj==="maxfloor" ? [+S.civEnd] : (()=>{const a=[];for(let c=Math.max(48,exitAge);c<=70;c+=2)a.push(c);return a;})();
+    for(const ce of ces) for(const b of bridges) for(const sa of ssAges) for(const sy of sells)
+      combos.push({ex,ce,b,sa,sy});
+  }
+  return combos;
+}
+
+function optEval(P,c,stress){
+  const P2={...P, civEnd:c.ce, bridge:c.b, ssAge:c.sa, ss:ssAt(c.sa), sellYr:c.sy};
+  const r=evaluate(c.ex,P2);
+  let rS=null; if(stress) rS=evaluate(c.ex,{...P2, ret:0.02});
+  return {r,rS};
+}
+
+function runOptimizer(){
+  const P=params(), floor=+document.getElementById("optFloor").value||0;
+  const stress=document.getElementById("optStress").checked;
+  const obj=document.getElementById("optObj").value;
+  const combos=optCombos(P), st=document.getElementById("optStatus"), out=document.getElementById("optOut");
+  out.innerHTML=""; let idx=0; const results=[];
+  function feasible(r,rS){ return r.outAge==null && (obj==="maxfloor"||r.minPost>=floor) && (!stress||(rS&&rS.outAge==null)); }
+  function score(c,r){
+    if(obj==="asap")   return [-c.ce, -(c.ex), r.minPost];
+    if(obj==="maxfloor")return [r.minPost];
+    if(obj==="estate") return [r.nestEnd];
+    return [-r.maxDrop, r.minPost];
+  }
+  function step(){
+    const t0=Date.now();
+    while(idx<combos.length && Date.now()-t0<60){
+      const c=combos[idx++]; const {r,rS}=optEval(P,c,stress);
+      if(feasible(r,rS)) results.push({c,r,s:score(c,r)});
+    }
+    st.textContent="Optimizing… "+Math.round(100*idx/combos.length)+"%";
+    if(idx<combos.length){ setTimeout(step,0); return; }
+    results.sort((a,b)=>{for(let k=0;k<a.s.length;k++){if(a.s[k]!==b.s[k])return b.s[k]-a.s[k];}return 0;});
+    // keep top rows with distinct (civEnd, exit)
+    const top=[], seen=new Set();
+    for(const x of results){ const key=x.c.ce+"|"+x.c.ex; if(seen.has(key))continue; seen.add(key); top.push(x); if(top.length>=5)break; }
+    st.textContent = results.length.toLocaleString()+" feasible of "+combos.length.toLocaleString();
+    if(!results.length){ out.innerHTML='<span style="color:var(--red);font:12.5px ui-monospace,monospace">No combination meets the floor'+(stress?" and survives the 2% stress":"")+' — lower the floor or relax the constraint.</span>'; return; }
+    let h='<table><tr><th>Stop work</th><th>Exit</th><th>Bridge</th><th>SS</th><th>Sell</th><th>Min yr</th><th>Margin</th><th>Nest @'+S.horizon+'</th><th></th></tr>';
+    top.forEach((x,n)=>{
+      h+='<tr'+(n===0?' class="best"':'')+'><td>'+x.c.ce+'</td><td>'+label(x.c.ex)+'</td><td>'+fmtK(x.c.b)+'/yr</td><td>'+x.c.sa+' ('+fmtK(ssAt(x.c.sa))+')</td><td>'+(x.c.sy<=2026?'never':x.c.sy)+'</td><td>'+fmtK(x.r.minPost)+'</td><td>'+(obj==="maxfloor"?'—':fmtK(x.r.minPost-floor))+'</td><td>'+fmtM(x.r.nestEnd)+'</td><td><button onclick="applyCombo('+x.c.ce+','+x.c.b+','+x.c.sa+','+x.c.sy+')">Apply</button></td></tr>';
+    });
+    out.innerHTML=h+'</table>'+(obj==="maxfloor"?'<div class="foot" style="margin-top:4px">Max guaranteed floor with your dates: <b style="color:var(--amber)">'+fmtK(top[0].r.minPost)+'/yr</b> every year to '+S.horizon+'.</div>':'');
+  }
+  st.textContent="Optimizing…"; setTimeout(step,0);
+}
+function applyCombo(ce,b,sa,sy){
+  const vals={civEnd:ce, bridge:b, ss:ssAt(sa), ssAge:sa, sellYr:sy};
+  for(const k in vals){ S[k]=String(vals[k]); const el=document.getElementById("c_"+k); if(el) el.value=vals[k]; }
+  refresh({id:"opt"});
+}
+document.getElementById("btnOpt").onclick=runOptimizer;
 
 // ============================ UI WIRING ============================
 function build() {
