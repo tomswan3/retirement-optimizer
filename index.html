@@ -80,6 +80,7 @@
       <label class="eyebrow" style="display:flex;align-items:center;gap:6px">Floor $<input id="optFloor" type="number" step="5000" value="210000" style="width:90px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:5px;font:12.5px ui-monospace,monospace"></label>
       <label class="eyebrow" style="display:flex;align-items:center;gap:6px"><input id="optStress" type="checkbox" checked> must survive 2% stress</label>
       <button id="btnOpt">Run optimizer</button>
+      <button id="btnUndo" style="display:none">Undo apply</button>
       <span class="eyebrow" id="optStatus"></span>
     </div>
     <div id="optOut" style="margin-top:8px"></div>
@@ -445,12 +446,22 @@ function runOptimizer(){
   }
   st.textContent="Optimizing…"; setTimeout(step,0);
 }
+let preApply=null;
 function applyCombo(ce,b,sa,sy){
+  preApply={...S};
+  document.getElementById("btnUndo").style.display="";
   const vals={civEnd:ce, bridge:b, ss:ssAt(sa), ssAge:sa, sellYr:sy};
   for(const k in vals){ S[k]=String(vals[k]); const el=document.getElementById("c_"+k); if(el) el.value=vals[k]; }
   refresh({id:"opt"});
 }
 document.getElementById("btnOpt").onclick=runOptimizer;
+document.getElementById("btnUndo").onclick=()=>{
+  if(!preApply) return;
+  for(const k in preApply){ S[k]=preApply[k]; const el=document.getElementById("c_"+k); if(el) el.value=preApply[k]; }
+  preApply=null; document.getElementById("btnUndo").style.display="none";
+  document.getElementById("optStatus").textContent="Inputs restored to pre-apply values.";
+  refresh({id:"undo"});
+};
 
 // ============================ UI WIRING ============================
 function build() {
