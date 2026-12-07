@@ -77,6 +77,9 @@
         <option value="estate">Max estate on a floor</option>
         <option value="smooth">Smoothest income on a floor</option>
       </select>
+      <select id="optExit" style="background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:6px;font:12.5px ui-monospace,monospace">
+        <option value="vary">exit: let it vary</option>
+      </select>
       <label class="eyebrow" style="display:flex;align-items:center;gap:6px">Floor $<input id="optFloor" type="number" step="5000" value="210000" style="width:90px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:5px;font:12.5px ui-monospace,monospace"></label>
       <label class="eyebrow" style="display:flex;align-items:center;gap:6px"><input id="optStress" type="checkbox" checked> must survive 2% stress</label>
       <button id="btnOpt">Run optimizer</button>
@@ -84,7 +87,7 @@
       <span class="eyebrow" id="optStatus"></span>
     </div>
     <div id="optOut" style="margin-top:8px"></div>
-    <div class="foot" style="margin-top:6px">The floor is checked against EVERY year of income from military exit to the plan age (monthly, annualized) — not phase averages. SS claim ages are tried with actuarially adjusted amounts derived from your SS inputs. Withdrawal rate stays at your slider value. Apply writes the winning values to the sliders; the exit date is read from that row of the table below.</div>
+    <div class="foot" style="margin-top:6px">The floor is checked against EVERY year of income from military exit to the plan age (monthly, annualized) — not phase averages. SS claim ages are tried with actuarially adjusted amounts derived from your SS inputs. Withdrawal rate stays at your slider value. The exit selector either fixes the military retirement date or lets the optimizer search it. Apply writes the winning values to the sliders; the exit date is shown in each result row.</div>
   </div>
 
   <div class="panel">
@@ -317,6 +320,18 @@ function compute() {
       ? `→ <span style="color:var(--red)">income never exceeds the cap — nothing saved while working</span> (${fmtK(inc0)}–${fmtK(incEnd)}/yr vs cap ${fmtK(P.liveOn)})`
       : `→ living on <span style="color:var(--amber);font-weight:700">${fmtK(P.liveOn)}/yr</span>; saving <span style="color:var(--green);font-weight:700">${fmtK(s0)} → ${fmtK(sEnd)}/yr</span> as raises land (${rows[0].name} exit → age ${P.civEnd})`;
   }
+  const exSel = document.getElementById("optExit");
+  if (exSel) {
+    const exs=[]; for(let i=P.firstIdx;i<=P.lastIdx;i++) if(i%12===6||i===P.firstIdx||i===P.lastIdx) exs.push(i);
+    const sig = exs.join(",");
+    if (exSel.getAttribute("data-sig") !== sig) {
+      const cur = exSel.value;
+      exSel.innerHTML = '<option value="vary">exit: let it vary</option>' + exs.map(i=>'<option value="'+i+'">exit: '+label(i)+'</option>').join("");
+      exSel.setAttribute("data-sig", sig);
+      try { exSel.value = cur; } catch(e) {}
+      if (!exSel.value) exSel.value = "vary";
+    }
+  }
   const sellEl = document.getElementById("sellNote");
   if (sellEl) {
     if ((+S.sellYr) <= 2026) sellEl.innerHTML = "";
@@ -389,7 +404,9 @@ const SSF = {62:0.70,63:0.75,64:0.80,65:0.8667,66:0.9333,67:1,68:1.08,69:1.16,70
 function ssAt(age){ const b67 = (+S.ss)/(SSF[+S.ssAge]||1); return Math.round(b67*(SSF[age]||1)/1000)*1000; }
 
 function optCombos(P){
-  const exits=[]; for(let i=P.firstIdx;i<=P.lastIdx;i++) if(i%12===6||i===P.firstIdx||i===P.lastIdx) exits.push(i);
+  let exits=[]; for(let i=P.firstIdx;i<=P.lastIdx;i++) if(i%12===6||i===P.firstIdx||i===P.lastIdx) exits.push(i);
+  const exSel=document.getElementById("optExit");
+  if (exSel && exSel.value && exSel.value!=="vary") exits=[+exSel.value];
   const obj=document.getElementById("optObj").value;
   const combos=[];
   const bridges=[0,20000,40000,60000,80000,100000,120000,140000,160000];
