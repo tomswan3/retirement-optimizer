@@ -57,6 +57,23 @@
 <body>
 <div class="wrap">
 
+  <div class="row" id="tabBar">
+    <button id="tabDash" style="border-color:var(--amber)">Dashboard</button>
+    <button id="tabFlow">Money flow</button>
+  </div>
+
+  <div class="panel" id="flowPanel" style="display:none">
+    <div class="eyebrow">Where your money flows, year by year — earliest-exit plan with your current sliders</div>
+    <canvas id="flowCv" width="1000" height="430" style="width:100%;display:block;margin-top:6px"></canvas>
+    <div class="row" style="margin-top:6px;align-items:center">
+      <button id="flowPlay">▶ Play</button>
+      <input id="flowScrub" type="range" min="0" max="100" value="0" style="flex:1;accent-color:#FFB454">
+      <span class="eyebrow" id="flowAge" style="min-width:230px;text-align:right"></span>
+    </div>
+    <div class="foot" style="margin-top:4px">Each pipe is money arriving in that year — thicker means more. It pools as income, then splits: most is spent on life, the rest tops up the tank. The big tank is your investments; the lighter layer at the bottom is the part you can use before 59½ without penalty. Pension, VA and Social Security are springs — they never run dry. The tank can. Press play and watch your whole plan happen.</div>
+  </div>
+
+
   <div class="panel">
     <div class="eyebrow">Military retirement timing optimizer</div>
     <h1>High-3 pension vs. civilian career — when should you get out?</h1>
@@ -163,6 +180,7 @@ const CTRLS = [
   {id:"drawAge",name:"Start drawing investments at age", type:"range", min:50, max:75, step:1, def:65, fmt:v=>"age "+v},
   {id:"wd",    name:"Withdrawal rate", type:"range", min:2, max:6, step:0.25, def:4, fmt:v=>v.toFixed(2)+"%"},
   {id:"rothPct",name:"Roth share of nest egg", type:"range", min:0, max:100, step:5, def:80, fmt:v=>v+"%"},
+  {id:"accessPct",name:"Accessible before 59½", type:"range", min:0, max:100, step:5, def:50, fmt:v=>v+"% of investments"},
   {id:"ss",    name:"Social Security", type:"range", min:0, max:70000, step:1000, def:27000, fmt:v=>"$"+Math.round(v/1000)+"K/yr"},
   {id:"ssAge", name:"Social Security start age", type:"range", min:62, max:70, step:1, def:65, fmt:v=>"age "+v},
   {id:"va",    name:"VA disability", type:"range", min:0, max:5000, step:100, def:1500, fmt:v=>"$"+v.toLocaleString()+"/mo"},
@@ -181,7 +199,7 @@ const CTRLS = [
   {id:"hpTerm",  name:"Term", type:"range", min:15, max:30, step:5, def:30, fmt:v=>v+" yrs"},
   {id:"hpTi",    name:"Taxes + insurance", type:"range", min:0, max:4, step:0.25, def:1.5, fmt:v=>v.toFixed(2)+"%/yr of value"},
 ];
-const HELP = {"basd": "Your pay entry date (basic date of active service) — the day the years-of-service clock started. Drives longevity pay steps, the pension multiplier, and the 20/24/26/30-year marks. Officers: usually your commissioning date unless you have prior enlisted time.", "birth": "Sets your age at each exit date and the ages the model cares about: when civilian work stops, age 65 (when investments start paying out), and the planning age.", "grade": "The pay grade you hold today. Determines basic pay until the promotion date below.", "nextGrade": "The grade you expect to pin on next (or none). Only one future promotion is modeled — good enough for a retirement-window decision.", "pin": "The month you expect to pin on the next grade. Every month in the new grade inside your final 36 months raises your High-3 average. Also sets the 2-yr and 3-yr time-in-grade markers on the chart (retiring in a new grade normally requires 3 yrs TIG; a 2-yr waiver is possible).", "first": "The first retirement date the model considers — typically your 20-year point or the earliest you'd realistically leave. All scenarios are compared from this month forward.", "last": "The last retirement date considered — often 30 years of service, or a mandatory retirement date. The chart sweeps every month between earliest and latest.", "sal": "Gross annual pay of the civilian job you'd take the month you retire, in today's dollars. This is ordinary taxable income — the reference unit everything else is converted into. Applies identically to every exit date.", "growth": "How fast that civilian salary grows <b>after inflation</b>. 0% = flat purchasing power (a GS-style job that only gets COLA); 3–5% = steady promotions; 7%+ = aggressive career track. This is the slider that most often flips the answer: fast civilian growth rewards leaving early, because every year in uniform delays your whole salary curve.", "civEnd": "The age you stop civilian work entirely. After this, income is pension + VA + rental (+ investments from 65). Stopping earlier favors staying in the military longer, since the civilian career has fewer years to pay off.", "disc": "How much less you value a future dollar than a dollar today, per year, <b>after inflation</b>. 0% = a dollar at 84 counts the same as a dollar at 45 (just maximize the lifetime pile). 3% ≈ you invest surplus and money sooner is genuinely worth more — a sensible default. 5%+ = you strongly prioritize the next 10–15 years. Higher rates shrink distant pension dollars and favor earlier exits. Do <b>not</b> enter a nominal market return here (8–10%) — the model is already inflation-free.", "horizon": "How long the model pays out the pension — your planning lifespan. Longer horizons favor staying in, because a bigger COLA-protected pension pays off for more years. Try 80 vs. 90 to see how much your answer depends on longevity.", "target": "The annual income you want in steady-state retirement, as a PRE-TAX salary goal — ask \"what gross salary would I want to live on?\" and put that here. All outputs are in the same pre-tax salary-equivalent unit, so the comparison is apples-to-apples. A useful anchor: total military comp (base pay + grossed-up BAH/BAS) at a duty station where you lived comfortably.", "nest0": "Everything you have invested today — TSP, IRAs, brokerage. Home equity is <b>not</b> included (it's not income unless you sell). Grows at the real return below and receives your savings each month until the draw age. Actual account balances — no tax adjustment; the Roth-share slider handles tax treatment when money comes out.", "save": "The share of gross income that goes into investments each month <b>while on active duty and after civilian work ends</b> (pension, VA, rental). During the civilian job the live-on cap below is used instead — everything above the cap is saved. 5% is modest; 15%+ noticeably changes the 65+ picture. Roughly the same dollars get saved regardless of exit date, so this mostly shifts the whole income-at-65 line up or down.", "ret": "Average annual growth of your investments <b>after inflation</b>. Long-run stock-heavy portfolios have delivered roughly 5–7% real; a balanced portfolio 3–5%; bonds/TIPS 1–2%. Try 3% as a cautious case — it's the assumption your 65+ income is most sensitive to.", "bridge": "A fixed annual amount pulled from investments from the end of civilian work until BOTH steady-state income sources have arrived — it runs to the LATER of the draw age and the Social Security start age, then hands off to the sustainable withdrawal (no overlap). It reduces the balance the withdrawal rate is later applied to, so it trades lifetime income for a smoother path. Savings stop while the bridge is running. Watch the \"Nest egg @ plan age\" column to make sure it still lasts.", "drawAge": "The age the sustainable withdrawal begins — unless a bridge is set and Social Security starts later, in which case the bridge carries through and the withdrawal starts when SS does (the nest-egg column header shows the actual hand-off age). Until then the balance only grows and receives savings; from this age it pays out at the withdrawal rate below (fixed at that age's balance) and stops receiving savings. 65 is a conservative default. Roth contributions can be withdrawn any time and Roth earnings penalty-free from 59½; TSP/401k from 55 if you separated in or after the year you turned 55, otherwise 59½ (brokerage has no age rule). Set this to ~60 to see a Roth bridge fill the gap between stopping work and Social Security.", "wd": "The share of your balance at the draw age that you withdraw each year, held constant in real dollars thereafter (the classic \"4% rule\"). The balance keeps growing at the real return while you draw, so the \"Nest egg @ plan age\" column shows whether it grows (green), shrinks (amber), or runs out (red, with the age). Withdrawal rate above real return = declining balance; whether it lasts depends on how long you plan for. 4% is the classic rule of thumb for a portfolio lasting ~30 years; 3% is conservative, 5% aggressive. Steady income = pension + VA + rental + this × your balance at the draw age + Social Security.", "ss": "Your estimated annual Social Security benefit in today's dollars at the start age you choose below (ssa.gov/myaccount shows 62/67/70). Only up to 85% of SS is taxable, so the model grosses up the untaxed 15% into salary-equivalent terms. Enter the ACTUAL amount you'd receive — never gross it up yourself, or it double-counts.", "ssAge": "The age you start drawing Social Security. Claiming at 62 pays roughly 30% less per month than at 67 (full retirement age); waiting to 70 pays about 24% more. Enter the benefit amount that matches this age. The table shows three retirement phases in whatever order your ages imply: stop-work → first income event (draw or SS), first → second event, and then the steady state with both flowing (which is what the target is checked against).", "va": "Monthly VA disability compensation from the day you retire — the actual check amount for your expected rating (never gross it up yourself). Whether it adds fully or only as a tax swap is set by the VA rating slider next to it. Note: military retired pay itself is federally TAXABLE — only the VA portion is tax-free.", "rent": "Monthly rental income AFTER the mortgage is paid off: rent minus expenses (management, maintenance, vacancy, taxes, insurance — a 15–25% haircut off gross rent is typical). Takes over from the pre-payoff slider at the start year below. Enter it pre-tax (ordinary taxable income, though depreciation shelters much of it). Home equity is not counted — it only becomes money if sold.", "rentYr": "The year the mortgage is paid off and rental income steps up from the pre-payoff to the post-payoff amount. The note below shows the step-up and your age when it lands.", "taxRate": "The marginal federal rate used to express tax-free money as pre-tax salary. Every tax-advantaged stream is GROSSED UP by this rate so the whole model speaks one unit: pre-tax salary-equivalent dollars (how DoD computes Regular Military Compensation). $1 of tax-free BAH equals $1.32 of salary at 24%. Applied to: BAH+BAS (fully), VA disability (fully), Social Security (the untaxed 15%), and the Roth share of investment draws. Pension, rental, and civilian salary are already ordinary taxable income, so they pass through at face value. Use your marginal bracket (22–24% for most field-grade retirees), not your effective rate. Set to 0% to turn equivalence off and compare raw check amounts.", "rothPct": "The share of your investments in Roth accounts (Roth IRA, Roth TSP). Roth withdrawals are tax-free, so that share of every draw is grossed up by the marginal rate; the rest (traditional TSP/brokerage) passes at face value — slightly conservative for a brokerage, whose gains get capital-gains rates.", "allow": "Tax-free housing (BAH) and food (BAS) allowances per month while on active duty. Because they're untaxed, the model grosses them up by the marginal rate into salary-equivalent dollars — $3,300/mo tax-free ≈ $52K/yr salary-equivalent at 24%. Look up your BAH for your ZIP and dependency status. Enter the ACTUAL amount you'd receive — never gross it up yourself, or it double-counts.", "hpPrice": "Purchase price of a future home. $0 disables the feature. Only the DOWN PAYMENT affects the simulation (it leaves your investments at the buy month); the monthly payment shown below is for judging whether your income target covers it — pick a price whose payment fits the lifestyle you're targeting. Enter today's price; homes have historically appreciated ≈1%/yr ABOVE inflation, so for a purchase far in the future consider bumping the price to match.", "hpYear": "The year you buy. The down payment exits investments that January — the nest-egg columns and any later draw/bridge shrink accordingly. If investments can't cover it, the indicator shows a red ✗.", "hpDown": "Share of the price paid up front from investments. 20% avoids PMI on conventional loans; a VA loan allows 0% down (no PMI, but a 2–3.3% funding fee unless you have a 10%+ VA disability rating — then it's waived).", "hpRate": "Nominal quoted mortgage rate (what the lender quotes — not inflation-adjusted). The model displays the resulting fixed P&I and also shows what it melts to in real dollars by payoff, since inflation erodes a fixed payment ≈ 2.5%/yr.", "hpTerm": "Mortgage length. Shorter term = higher payment, less total interest, earlier payoff.", "hpTi": "Property taxes + homeowners insurance as a yearly % of home value. Default 1.5% ≈ 1.0% median property tax + 0.5% insurance. Varies widely: Alabama can run under 1%, Florida 2.5%+ (insurance), Texas/NJ 2.5%+ (taxes). Unlike P&I, this grows with home value — roughly constant in real dollars, forever (it doesn't end at payoff). Maintenance (~1%/yr) is NOT included.", "rentPre": "What the rental nets you per month TODAY, while its mortgage is still being paid: rent minus management, maintenance/vacancy reserve, and the full mortgage payment (PITI). Flows into income — and into savings — from now until the payoff year, when the slider below takes over. Set 0 if the property only breaks even before payoff.", "vaRating": "Your combined VA rating decides how the dollar amount above behaves. At 50% or higher, CRDP (concurrent receipt) lets the full VA payment stack on top of the full pension. Below 50%, DFAS offsets your pension dollar-for-dollar, so gross income is unchanged — the model credits only the tax swap (that slice of income becomes tax-free, worth ~32¢ per dollar at a 24% marginal rate). Exception not modeled: CRSC can restore the full amount at any rating for combat-related or hazardous-service (e.g., flight duty) injuries — if approved, set this to 50 regardless of the actual rating.", "liveOn": "Your spending cap during the civilian-job years, in pre-tax salary-equivalent dollars. Everything above it — salary (including each year's raises), pension, VA, rental — is saved automatically, so savings start small and GROW as raises land, instead of being a flat amount. Set it to your steady-state target for a level lifetime standard of living (any working-years surplus funds the later years); set it lower to supercharge the nest egg. If income never exceeds the cap, nothing is saved — the note below flags that.", "rvValue": "Today's market value of the rental property. Used only if you set a sell year: the model grows it at ~1%/yr real (the long-run housing trend above inflation) to the sale date.", "rvLoan": "Remaining mortgage balance on the rental today. Assumed to amortize linearly to zero by the payoff year, so an early sale nets less. The tenant is effectively paying this down for you — one of the hidden returns of holding.", "sellYr": "The year you sell the rental: rent stops and the NET proceeds join investments that January. Net = 80% of the grown value (a documented ~20% haircut for selling costs plus capital-gains and depreciation-recapture tax) minus the remaining loan. 'Never' keeps the rental forever — which also means heirs get a stepped-up basis and the entire deferred tax bill vanishes at death; selling late in life pays taxes that patience would have erased. The honest use cases: converting the equity into spendable income in your early 70s, or funding long-term care."};
+const HELP = {"basd": "Your pay entry date (basic date of active service) — the day the years-of-service clock started. Drives longevity pay steps, the pension multiplier, and the 20/24/26/30-year marks. Officers: usually your commissioning date unless you have prior enlisted time.", "birth": "Sets your age at each exit date and the ages the model cares about: when civilian work stops, age 65 (when investments start paying out), and the planning age.", "grade": "The pay grade you hold today. Determines basic pay until the promotion date below.", "nextGrade": "The grade you expect to pin on next (or none). Only one future promotion is modeled — good enough for a retirement-window decision.", "pin": "The month you expect to pin on the next grade. Every month in the new grade inside your final 36 months raises your High-3 average. Also sets the 2-yr and 3-yr time-in-grade markers on the chart (retiring in a new grade normally requires 3 yrs TIG; a 2-yr waiver is possible).", "first": "The first retirement date the model considers — typically your 20-year point or the earliest you'd realistically leave. All scenarios are compared from this month forward.", "last": "The last retirement date considered — often 30 years of service, or a mandatory retirement date. The chart sweeps every month between earliest and latest.", "sal": "Gross annual pay of the civilian job you'd take the month you retire, in today's dollars. This is ordinary taxable income — the reference unit everything else is converted into. Applies identically to every exit date.", "growth": "How fast that civilian salary grows <b>after inflation</b>. 0% = flat purchasing power (a GS-style job that only gets COLA); 3–5% = steady promotions; 7%+ = aggressive career track. This is the slider that most often flips the answer: fast civilian growth rewards leaving early, because every year in uniform delays your whole salary curve.", "civEnd": "The age you stop civilian work entirely. After this, income is pension + VA + rental (+ investments from 65). Stopping earlier favors staying in the military longer, since the civilian career has fewer years to pay off.", "disc": "How much less you value a future dollar than a dollar today, per year, <b>after inflation</b>. 0% = a dollar at 84 counts the same as a dollar at 45 (just maximize the lifetime pile). 3% ≈ you invest surplus and money sooner is genuinely worth more — a sensible default. 5%+ = you strongly prioritize the next 10–15 years. Higher rates shrink distant pension dollars and favor earlier exits. Do <b>not</b> enter a nominal market return here (8–10%) — the model is already inflation-free.", "horizon": "How long the model pays out the pension — your planning lifespan. Longer horizons favor staying in, because a bigger COLA-protected pension pays off for more years. Try 80 vs. 90 to see how much your answer depends on longevity.", "target": "The annual income you want in steady-state retirement, as a PRE-TAX salary goal — ask \"what gross salary would I want to live on?\" and put that here. All outputs are in the same pre-tax salary-equivalent unit, so the comparison is apples-to-apples. A useful anchor: total military comp (base pay + grossed-up BAH/BAS) at a duty station where you lived comfortably.", "nest0": "Everything you have invested today — TSP, IRAs, brokerage. Home equity is <b>not</b> included (it's not income unless you sell). Grows at the real return below and receives your savings each month until the draw age. Actual account balances — no tax adjustment; the Roth-share slider handles tax treatment when money comes out.", "save": "The share of gross income that goes into investments each month <b>while on active duty and after civilian work ends</b> (pension, VA, rental). During the civilian job the live-on cap below is used instead — everything above the cap is saved. 5% is modest; 15%+ noticeably changes the 65+ picture. Roughly the same dollars get saved regardless of exit date, so this mostly shifts the whole income-at-65 line up or down.", "ret": "Average annual growth of your investments <b>after inflation</b>. Long-run stock-heavy portfolios have delivered roughly 5–7% real; a balanced portfolio 3–5%; bonds/TIPS 1–2%. Try 3% as a cautious case — it's the assumption your 65+ income is most sensitive to.", "bridge": "A fixed annual amount pulled from investments from the end of civilian work until BOTH steady-state income sources have arrived — it runs to the LATER of the draw age and the Social Security start age, then hands off to the sustainable withdrawal (no overlap). It reduces the balance the withdrawal rate is later applied to, so it trades lifetime income for a smoother path. Savings stop while the bridge is running. Watch the \"Nest egg @ plan age\" column to make sure it still lasts. The note below checks two things against the earliest-exit scenario: that investments actually last through the bridge, and that draws before 59½ fit within the penalty-free bucket (see the accessible-before-59½ slider) — a 10% penalty is charged on any excess.", "drawAge": "The age the sustainable withdrawal begins — unless a bridge is set and Social Security starts later, in which case the bridge carries through and the withdrawal starts when SS does (the nest-egg column header shows the actual hand-off age). Until then the balance only grows and receives savings; from this age it pays out at the withdrawal rate below (fixed at that age's balance) and stops receiving savings. 65 is a conservative default. Roth contributions can be withdrawn any time and Roth earnings penalty-free from 59½; TSP/401k from 55 if you separated in or after the year you turned 55, otherwise 59½ (brokerage has no age rule). Set this to ~60 to see a Roth bridge fill the gap between stopping work and Social Security.", "wd": "The share of your balance at the draw age that you withdraw each year, held constant in real dollars thereafter (the classic \"4% rule\"). The balance keeps growing at the real return while you draw, so the \"Nest egg @ plan age\" column shows whether it grows (green), shrinks (amber), or runs out (red, with the age). Withdrawal rate above real return = declining balance; whether it lasts depends on how long you plan for. 4% is the classic rule of thumb for a portfolio lasting ~30 years; 3% is conservative, 5% aggressive. Steady income = pension + VA + rental + this × your balance at the draw age + Social Security.", "ss": "Your estimated annual Social Security benefit in today's dollars at the start age you choose below (ssa.gov/myaccount shows 62/67/70). Only up to 85% of SS is taxable, so the model grosses up the untaxed 15% into salary-equivalent terms. Enter the ACTUAL amount you'd receive — never gross it up yourself, or it double-counts. Linked to the claim-age slider: enter the benefit for ANY age from your statement, and dragging the age rescales it actuarially; editing this amount re-anchors at the current age.", "ssAge": "The age you start drawing Social Security. LINKED to the amount slider: dragging this rescales the benefit using the standard FRA-67 schedule (70% at 62, 86.7% at 65, 100% at 67, 124% at 70), anchored to whatever amount/age pair you last entered. The scaling assumes a fixed earnings record — your real statement's age-70 figure is slightly higher because SSA assumes you keep working, so this errs a few percent conservative for late claiming. Claiming later also shifts the table's phase windows.", "va": "Monthly VA disability compensation from the day you retire — the actual check amount for your expected rating (never gross it up yourself). Whether it adds fully or only as a tax swap is set by the VA rating slider next to it. Note: military retired pay itself is federally TAXABLE — only the VA portion is tax-free.", "rent": "Monthly rental income AFTER the mortgage is paid off: rent minus expenses (management, maintenance, vacancy, taxes, insurance — a 15–25% haircut off gross rent is typical). Takes over from the pre-payoff slider at the start year below. Enter it pre-tax (ordinary taxable income, though depreciation shelters much of it). Home equity is not counted — it only becomes money if sold.", "rentYr": "The year the mortgage is paid off and rental income steps up from the pre-payoff to the post-payoff amount. The note below shows the step-up and your age when it lands.", "taxRate": "The marginal federal rate used to express tax-free money as pre-tax salary. Every tax-advantaged stream is GROSSED UP by this rate so the whole model speaks one unit: pre-tax salary-equivalent dollars (how DoD computes Regular Military Compensation). $1 of tax-free BAH equals $1.32 of salary at 24%. Applied to: BAH+BAS (fully), VA disability (fully), Social Security (the untaxed 15%), and the Roth share of investment draws. Pension, rental, and civilian salary are already ordinary taxable income, so they pass through at face value. Use your marginal bracket (22–24% for most field-grade retirees), not your effective rate. Set to 0% to turn equivalence off and compare raw check amounts.", "rothPct": "The share of your investments in Roth accounts (Roth IRA, Roth TSP). Roth withdrawals are tax-free, so that share of every draw is grossed up by the marginal rate; the rest (traditional TSP/brokerage) passes at face value — slightly conservative for a brokerage, whose gains get capital-gains rates.", "allow": "Tax-free housing (BAH) and food (BAS) allowances per month while on active duty. Because they're untaxed, the model grosses them up by the marginal rate into salary-equivalent dollars — $3,300/mo tax-free ≈ $52K/yr salary-equivalent at 24%. Look up your BAH for your ZIP and dependency status. Enter the ACTUAL amount you'd receive — never gross it up yourself, or it double-counts.", "hpPrice": "Purchase price of a future home. $0 disables the feature. Only the DOWN PAYMENT affects the simulation (it leaves your investments at the buy month); the monthly payment shown below is for judging whether your income target covers it — pick a price whose payment fits the lifestyle you're targeting. Enter today's price; homes have historically appreciated ≈1%/yr ABOVE inflation, so for a purchase far in the future consider bumping the price to match.", "hpYear": "The year you buy. The down payment exits investments that January — the nest-egg columns and any later draw/bridge shrink accordingly. If investments can't cover it, the indicator shows a red ✗.", "hpDown": "Share of the price paid up front from investments. 20% avoids PMI on conventional loans; a VA loan allows 0% down (no PMI, but a 2–3.3% funding fee unless you have a 10%+ VA disability rating — then it's waived).", "hpRate": "Nominal quoted mortgage rate (what the lender quotes — not inflation-adjusted). The model displays the resulting fixed P&I and also shows what it melts to in real dollars by payoff, since inflation erodes a fixed payment ≈ 2.5%/yr.", "hpTerm": "Mortgage length. Shorter term = higher payment, less total interest, earlier payoff.", "hpTi": "Property taxes + homeowners insurance as a yearly % of home value. Default 1.5% ≈ 1.0% median property tax + 0.5% insurance. Varies widely: Alabama can run under 1%, Florida 2.5%+ (insurance), Texas/NJ 2.5%+ (taxes). Unlike P&I, this grows with home value — roughly constant in real dollars, forever (it doesn't end at payoff). Maintenance (~1%/yr) is NOT included.", "rentPre": "What the rental nets you per month TODAY, while its mortgage is still being paid: rent minus management, maintenance/vacancy reserve, and the full mortgage payment (PITI). Flows into income — and into savings — from now until the payoff year, when the slider below takes over. Set 0 if the property only breaks even before payoff.", "vaRating": "Your combined VA rating decides how the dollar amount above behaves. At 50% or higher, CRDP (concurrent receipt) lets the full VA payment stack on top of the full pension. Below 50%, DFAS offsets your pension dollar-for-dollar, so gross income is unchanged — the model credits only the tax swap (that slice of income becomes tax-free, worth ~32¢ per dollar at a 24% marginal rate). Exception not modeled: CRSC can restore the full amount at any rating for combat-related or hazardous-service (e.g., flight duty) injuries — if approved, set this to 50 regardless of the actual rating.", "liveOn": "Your spending cap during the civilian-job years, in pre-tax salary-equivalent dollars. Everything above it — salary (including each year's raises), pension, VA, rental — is saved automatically, so savings start small and GROW as raises land, instead of being a flat amount. Set it to your steady-state target for a level lifetime standard of living (any working-years surplus funds the later years); set it lower to supercharge the nest egg. If income never exceeds the cap, nothing is saved — the note below flags that.", "rvValue": "Today's market value of the rental property. Used only if you set a sell year: the model grows it at ~1%/yr real (the long-run housing trend above inflation) to the sale date.", "rvLoan": "Remaining mortgage balance on the rental today. Assumed to amortize linearly to zero by the payoff year, so an early sale nets less. The tenant is effectively paying this down for you — one of the hidden returns of holding.", "sellYr": "The year you sell the rental: rent stops and the NET proceeds join investments that January. Net = 80% of the grown value (a documented ~20% haircut for selling costs plus capital-gains and depreciation-recapture tax) minus the remaining loan. 'Never' keeps the rental forever — which also means heirs get a stepped-up basis and the entire deferred tax bill vanishes at death; selling late in life pays taxes that patience would have erased. The honest use cases: converting the equity into spendable income in your early 70s, or funding long-term care.", "accessPct": "The share of today's investments you could withdraw before age 59½ without the 10% early-withdrawal penalty: taxable brokerage (always penalty-free) plus Roth IRA CONTRIBUTIONS (withdrawable any time — earnings are not, until 59½). Traditional TSP/401k and Roth EARNINGS are penalized before 59½. The model routes every pre-59½ withdrawal (bridge or draw) through this bucket first — it grows with returns and receives all new savings (assumed to go to brokerage) — and charges a 10% penalty on anything beyond it, shown in the note under the bridge slider. After 59½ everything is accessible. Not modeled: the TSP age-55 separation rule and 72(t) SEPP schedules, which can unlock more."};
 const S = {};   // current state
 
 // ============================ HELPERS ============================
@@ -203,7 +221,7 @@ function basePay(i, P) {
 function high3(retIdx, P) { let s=0; for (let i=retIdx-36;i<retIdx;i++) s+=basePay(i,P); return s/36; }
 function multiplier(retIdx, P) { return 0.025 * (retIdx - P.basdIdx) / 12; }
 
-function evaluate(retIdx, P) {
+function evaluate(retIdx, P, T) {
   const pensionMo = high3(retIdx,P) * multiplier(retIdx,P);
   const g1 = 1/(1-P.tax);                                  // gross-up for fully tax-free streams
   const gSS = (1-0.85*P.tax)/(1-P.tax);                    // SS: max 85% taxable
@@ -222,27 +240,37 @@ function evaluate(retIdx, P) {
   const A0 = workEnd, A1 = e1, B0 = Math.max(workEnd, e1), B1 = e2, C0 = Math.max(workEnd, e2);
   let total=0, npv=0, nest=P.nest0, nest65=0, wS=0,wN=0, aS=0,aN=0,bS=0,bN=0,cS=0,cN=0, outIdx=null, drawMo=0, hpShort=false;
   let minPost=1/0, maxDrop=0, prevCash=null;
+  const age59Idx = P.birthIdx + 714;                                        // 59.5 years in months
+  let acc = P.nest0 * P.accessPct, penalty = 0, brShortAge = null;          // penalty-free-before-59.5 bucket (brokerage + Roth contributions)
+  const draw59 = (w, i) => {                                                // route a pre-59.5 withdrawal through the accessible bucket
+    if (i >= age59Idx) return;
+    const fa = Math.min(w, acc); acc -= fa;
+    const ex = w - fa;
+    if (ex > 0) { const pen = 0.10*ex; penalty += pen; nest = Math.max(0, nest - pen); }
+  };
   const M={lo:1/0,hi:-1/0}, W={lo:1/0,hi:-1/0}, A={lo:1/0,hi:-1/0}, B={lo:1/0,hi:-1/0}, C={lo:1/0,hi:-1/0};
   let mN=0;
   const span=(o,c)=>{ if(c<o.lo)o.lo=c; if(c>o.hi)o.hi=c; };
   for (let i=NOW_IDX; i<horizon; i++) {
-    let cash;
-    if (i < retIdx) cash = basePay(i,P) + P.allow*g1;
-    else { cash = pensionMo + vaEff; if (i < civEnd) cash += (P.sal/12) * Math.pow(1+P.growth, (i-retIdx)/12); }
+    let cash; const c_ = T ? {} : null;
+    if (i < retIdx) { cash = basePay(i,P) + P.allow*g1; if (c_) c_.mil = cash; }
+    else { cash = pensionMo + vaEff; if (c_) { c_.pen = pensionMo; c_.va = vaEff; } if (i < civEnd) { const s_ = (P.sal/12) * Math.pow(1+P.growth, (i-retIdx)/12); cash += s_; if (c_) c_.sal = s_; } }
     if (P.hpPrice>0 && i===P.hpBuyIdx) { if (nest < P.hpDownAmt) hpShort=true; nest = Math.max(0, nest - P.hpDownAmt); }
-    if (i === sellIdx) nest += rvProceeds;                                   // sale: net proceeds join investments, rent ends
-    if (i < sellIdx) cash += (i >= rentStart) ? P.rent : P.rentPre;
-    if (i >= ssIdx) cash += P.ss/12*gSS;
+    if (i === sellIdx) { nest += rvProceeds; acc += rvProceeds; }                                   // sale: net proceeds join investments, rent ends
+    if (i < sellIdx) { const r_ = (i >= rentStart) ? P.rent : P.rentPre; cash += r_; if (c_) c_.rent = r_; }
+    if (i >= ssIdx) { cash += P.ss/12*gSS; if (c_) c_.ss = P.ss/12*gSS; }
     const working = i >= retIdx && i < civEnd;
     if (i < mainStart) {
       if (i >= workEnd && P.bridge > 0) {                                    // bridge: pull a fixed amount before the main draw begins
-        nest = nest*rm; const w = Math.min(P.bridge/12, Math.max(nest,0)); cash += w*gDraw; nest -= w;
-        if (nest <= 0.5 && outIdx===null) outIdx = i;
-      } else nest = nest*rm + (working ? Math.max(0, cash - P.liveOn/12) : cash*P.save);   // civilian years: bank everything above the live-on cap; % otherwise
+        nest = nest*rm; acc = Math.min(acc*rm, nest);
+        const w = Math.min(P.bridge/12, Math.max(nest,0)); cash += w*gDraw; nest -= w; draw59(w, i); if (c_) c_.draw = w*gDraw;
+        if (nest <= 0.5) { if (outIdx===null) outIdx = i; if (brShortAge===null) brShortAge = (i - P.birthIdx)/12; }
+      } else { const sv = (working ? Math.max(0, cash - P.liveOn/12) : cash*P.save);
+        nest = nest*rm + sv; acc = Math.min(acc*rm + sv, nest); if (c_) c_.save = sv; }
     } else {                                                                   // drawdown phase: balance keeps compounding, fixed real withdrawal
       if (!nest65) { nest65 = nest; drawMo = nest*P.wd/12; }
-      nest = nest*rm;
-      if (nest > 0) { const w = Math.min(drawMo, nest); cash += w*gDraw; nest -= w; if (nest <= 0.5 && outIdx===null) outIdx = i; }
+      nest = nest*rm; acc = Math.min(acc*rm, nest);
+      if (nest > 0) { const w = Math.min(drawMo, nest); cash += w*gDraw; nest -= w; draw59(w, i); if (c_) c_.draw = w*gDraw; if (nest <= 0.5 && outIdx===null) outIdx = i; }
     }
     if (i >= retIdx) { if (cash < minPost) minPost = cash;
       if (prevCash !== null && prevCash - cash > maxDrop) maxDrop = prevCash - cash; prevCash = cash; }
@@ -252,6 +280,7 @@ function evaluate(retIdx, P) {
     else if (i >= B0 && i < B1) { bS += cash; bN++; span(B,cash); }
     else if (i >= C0) { cS += cash; cN++; span(C,cash); }
     if (i >= P.firstIdx) { total += cash; npv += cash / Math.pow(dm, i-P.firstIdx); }
+    if (c_) { c_.cash = cash; c_.nest = nest; c_.acc = Math.min(acc, nest); c_.i = i; T.push(c_); }
   }
   if (!nest65) nest65 = nest;
   const nestEnd = nest, outAge = outIdx===null ? null : (outIdx - P.birthIdx)/12;
@@ -259,7 +288,7 @@ function evaluate(retIdx, P) {
   const rng=(o,n)=> n ? [o.lo*12, o.hi*12] : null;
   const phMr=rng(M,mN), phWr=rng(W,wN), phAr=rng(A,aN), phBr=rng(B,bN), phCr=rng(C,cN);
   const income65 = cN ? cS/cN*12 : (pensionMo + vaEff + (isFinite(sellIdx)?0:P.rent))*12 + nest65*P.wd*gDraw + P.ss*gSS;   // steady state: both flowing
-  return { total, npv, nest: nest65, nestEnd, outAge, income65, minPost: minPost*12, maxDrop: maxDrop*12, phW, phA, phB, phMr, phWr, phAr, phBr, phCr, hpShort, pension: pensionMo*12, high3: high3(retIdx,P), mult: multiplier(retIdx,P) };
+  return { total, npv, nest: nest65, nestEnd, outAge, income65, penalty, brShortAge, minPost: minPost*12, maxDrop: maxDrop*12, phW, phA, phB, phMr, phWr, phAr, phBr, phCr, hpShort, pension: pensionMo*12, high3: high3(retIdx,P), mult: multiplier(retIdx,P) };
 }
 
 function params() {
@@ -267,7 +296,7 @@ function params() {
     basdIdx: mIdx(S.basd), birthIdx: mIdx(S.birth), grade: S.grade, nextGrade: S.nextGrade,
     pinIdx: S.nextGrade==="none" ? 1e9 : mIdx(S.pin), firstIdx: mIdx(S.first), lastIdx: mIdx(S.last),
     sal:+S.sal, growth:S.growth/100, civEnd:+S.civEnd, allow:+S.allow, tax:S.taxRate/100, rothPct:S.rothPct/100, disc:S.disc/100, horizon:+S.horizon,
-    target:+S.target, nest0:+S.nest0, save:S.save/100, liveOn:+S.liveOn, bridge:+S.bridge, ret:S.ret/100, wd:S.wd/100, ss:+S.ss,
+    target:+S.target, nest0:+S.nest0, save:S.save/100, liveOn:+S.liveOn, accessPct:S.accessPct/100, bridge:+S.bridge, ret:S.ret/100, wd:S.wd/100, ss:+S.ss,
     va:+S.va, vaRating:+S.vaRating, rent:+S.rent, rentPre:+S.rentPre, rentYr:+S.rentYr,
     rvValue:+S.rvValue, rvLoan:+S.rvLoan, sellYr:+S.sellYr, ssAge:+S.ssAge, drawAge:+S.drawAge,
     hpPrice:+S.hpPrice, hpBuyIdx:(+S.hpYear)*12, hpDownAmt:(+S.hpPrice)*(+S.hpDown)/100,
@@ -331,6 +360,22 @@ function compute() {
       try { exSel.value = cur; } catch(e) {}
       if (!exSel.value) exSel.value = "vary";
     }
+  }
+  const ssEl = document.getElementById("ssNote");
+  if (ssEl) {
+    const b67 = (+S.ss)/(SSF[+S.ssAge]||1);
+    ssEl.innerHTML = '→ anchored to ≈<span style="color:var(--amber);font-weight:700">'+fmtK(b67)+'/yr at FRA 67</span> · dragging the age rescales the amount (70% @62 … 124% @70); editing the amount re-anchors';
+  }
+  const brEl = document.getElementById("brNote");
+  if (brEl) {
+    const r0 = rows[0];
+    if ((+S.bridge) <= 0) brEl.innerHTML = "";
+    else if (r0.brShortAge != null)
+      brEl.innerHTML = '→ <span style="color:var(--red);font-weight:700">✗ investments run out at age '+Math.floor(r0.brShortAge)+' during the bridge</span> — lower the bridge or retire later ('+rows[0].name+' exit)';
+    else if (r0.penalty > 500)
+      brEl.innerHTML = '→ <span style="color:var(--amber);font-weight:700">⚠ ≈$'+Math.round(r0.penalty/1000)+'K in 10% early-withdrawal penalties</span>: draws before 59½ exceed accessible funds — raise the accessible share (save more to brokerage) or shrink the bridge ('+rows[0].name+' exit)';
+    else
+      brEl.innerHTML = '→ <span style="color:var(--green);font-weight:700">✓ funded, no penalty</span>: accessible funds cover all draws before 59½ ('+rows[0].name+' exit)';
   }
   const sellEl = document.getElementById("sellNote");
   if (sellEl) {
@@ -401,7 +446,7 @@ function compute() {
 
 // ============================ OPTIMIZER ============================
 const SSF = {62:0.70,63:0.75,64:0.80,65:0.8667,66:0.9333,67:1,68:1.08,69:1.16,70:1.24};
-function ssAt(age){ const b67 = (+S.ss)/(SSF[+S.ssAge]||1); return Math.round(b67*(SSF[age]||1)/1000)*1000; }
+function ssAt(age){ const b67 = (+S.ss)/(SSF[+S.ssAge]||1); return Math.round(b67*(SSF[age]||1)/500)*500; }
 
 function optCombos(P){
   let exits=[]; for(let i=P.firstIdx;i<=P.lastIdx;i++) if(i%12===6||i===P.firstIdx||i===P.lastIdx) exits.push(i);
@@ -480,6 +525,118 @@ document.getElementById("btnUndo").onclick=()=>{
   refresh({id:"undo"});
 };
 
+// ============================ MONEY FLOW TAB ============================
+let FT=null, flowPos=0, flowPlaying=false, flowLastT=0, flowDash=0;
+const FC={w:'#6EB4FF', wSoft:'rgba(110,180,255,0.22)', wFill:'rgba(110,180,255,0.75)', wAcc:'rgba(126,217,160,0.55)', save:'#7ED9A0', spend:'#FFB454', txt:'#D7E2EF', mut:'#7C8DA6', ln:'#2A3B52', red:'#FF7A6E'};
+function buildFlowTrace(){
+  const P=params(); const T=[]; evaluate(P.firstIdx, P, T);
+  let maxNest=1, maxIn=1;
+  for(const c of T){ if(c.nest>maxNest) maxNest=c.nest;
+    const f=(c.mil||0)+(c.sal||0)+(c.pen||0)+(c.va||0)+(c.rent||0)+(c.ss||0)+(c.draw||0); if(f>maxIn) maxIn=f; }
+  FT={P,T,maxNest,maxIn};
+  const sc=document.getElementById("flowScrub"); if(sc){ sc.max=T.length-1; if(+sc.value>T.length-1) sc.value=0; }
+}
+function flowPhaseName(P,i){
+  const civEnd=P.birthIdx+P.civEnd*12, drawI=P.birthIdx+P.drawAge*12, ssI=P.birthIdx+P.ssAge*12;
+  const mainS=P.bridge>0?Math.max(drawI,ssI):drawI;
+  if(i<P.firstIdx) return "In uniform";
+  if(i<civEnd) return "Pension + civilian job";
+  if(i<mainS) return P.bridge>0?"Bridge years":"Between jobs and draws";
+  return i>=ssI?"Savings draw + Social Security":"Savings draw";
+}
+function pipe(ctx,x1,y1,x2,y2,v,maxV,color,on){
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.bezierCurveTo((x1+x2)/2,y1,(x1+x2)/2,y2,x2,y2);
+  if(on&&v>0){ ctx.strokeStyle=color; ctx.lineWidth=3+15*v/maxV; ctx.setLineDash([9,7]); ctx.lineDashOffset=-flowDash; }
+  else { ctx.strokeStyle=FC.ln; ctx.lineWidth=1.5; ctx.setLineDash([]); }
+  ctx.stroke(); ctx.setLineDash([]);
+}
+function drawFlow(k){
+  const cv=document.getElementById("flowCv"); if(!cv||!cv.getContext||!FT) return;
+  const ctx=cv.getContext("2d"); if(!ctx) return;
+  k=Math.max(0,Math.min(FT.T.length-1,Math.round(k)));
+  const c=FT.T[k], P=FT.P, i=c.i;
+  ctx.clearRect(0,0,1000,430); ctx.font="12px ui-monospace,monospace"; ctx.textBaseline="middle";
+  const srcs=[["Military paycheck",c.mil],["Civilian paycheck",c.sal],["Pension",c.pen],["VA disability",c.va],["Rental",c.rent],["Social Security",c.ss]];
+  srcs.forEach((srow,n)=>{
+    const y=52+n*42, v=srow[1]||0, on=v>0;
+    pipe(ctx,242,y,398,170,v,FT.maxIn,FC.w,on);
+    ctx.fillStyle=on?FC.txt:FC.mut; ctx.textAlign="left";
+    ctx.fillText(srow[0]+(on?"  $"+Math.round(v*12/1000)+"K/yr":""),14,y);
+  });
+  // income pool
+  ctx.fillStyle=FC.wSoft; ctx.strokeStyle=FC.ln;
+  ctx.beginPath(); ctx.roundRect(398,60,26,240,8); ctx.fill(); ctx.stroke();
+  const inc=c.cash||0;
+  ctx.save(); ctx.translate(411,180); ctx.rotate(-Math.PI/2); ctx.textAlign="center"; ctx.fillStyle=FC.txt;
+  ctx.fillText("income  $"+Math.round(inc*12/1000)+"K/yr",0,0); ctx.restore();
+  // spending drain
+  const spend=Math.max(0,inc-(c.save||0));
+  pipe(ctx,411,300,300,386,spend,FT.maxIn,FC.spend,spend>0);
+  ctx.fillStyle=FC.spend; ctx.textAlign="center"; ctx.fillText("Life & spending  $"+Math.round(spend*12/1000)+"K/yr",300,408);
+  // savings into tank
+  pipe(ctx,424,80,636,86,c.save||0,FT.maxIn,FC.save,(c.save||0)>0);
+  if((c.save||0)>0){ ctx.fillStyle=FC.save; ctx.fillText("saving $"+Math.round((c.save||0)*12/1000)+"K/yr",452,66); }
+  // draw back from tank
+  pipe(ctx,636,230,424,210,c.draw||0,FT.maxIn,FC.w,(c.draw||0)>0);
+  if((c.draw||0)>0){ ctx.fillStyle=FC.w; ctx.textAlign="right"; ctx.fillText("from the tank  $"+Math.round((c.draw||0)*12/1000)+"K/yr",630,252); ctx.textAlign="left"; }
+  // the tank
+  ctx.strokeStyle=FC.ln; ctx.lineWidth=2; ctx.beginPath(); ctx.roundRect(636,50,328,270,10); ctx.stroke();
+  const H=262, lvl=Math.max(0,c.nest/FT.maxNest)*H, aLvl=Math.max(0,c.acc/FT.maxNest)*H;
+  ctx.fillStyle=FC.wFill; ctx.fillRect(640,316-lvl,320,lvl);
+  if (i < P.birthIdx+714) { ctx.fillStyle=FC.wAcc; ctx.fillRect(640,316-aLvl,320,aLvl); }
+  ctx.textAlign="center";
+  if(c.nest>1000){ ctx.fillStyle=FC.txt; ctx.font="bold 15px ui-monospace,monospace";
+    ctx.fillText("Investments  $"+(c.nest/1e6).toFixed(2)+"M",800,Math.min(306,330-lvl-14));
+    ctx.font="12px ui-monospace,monospace";
+    if(i < P.birthIdx+714) { ctx.fillStyle="#0D1420"; if(aLvl>18) ctx.fillText("ok before 59½: "+(c.acc>=995000?"$"+(c.acc/1e6).toFixed(1)+"M":"$"+Math.round(c.acc/1000)+"K"),800,308); }
+  } else { ctx.fillStyle=FC.red; ctx.font="bold 15px ui-monospace,monospace"; ctx.fillText("EMPTY",800,180); ctx.font="12px ui-monospace,monospace"; }
+  // mini tanks: vegas + home
+  function mini(x,labelTxt,val,maxV,soldTxt){
+    ctx.strokeStyle=FC.ln; ctx.lineWidth=1.5; ctx.beginPath(); ctx.roundRect(x,338,150,78,6); ctx.stroke();
+    const h=Math.max(0,Math.min(1,val/maxV))*70;
+    ctx.fillStyle=FC.wSoft; ctx.fillRect(x+3,413-h,144,h);
+    ctx.fillStyle=val>1000?FC.txt:FC.mut; ctx.textAlign="center";
+    ctx.fillText(labelTxt,x+75,352);
+    ctx.fillText(val>1000?"$"+Math.round(val/1000)+"K":soldTxt,x+75,398);
+  }
+  const sellI=P.sellYr>2026?P.sellYr*12:Infinity, rentI=P.rentYr*12;
+  let veq=0; if(i<sellI){ const v=P.rvValue*Math.pow(1.01,(i-NOW_IDX)/12);
+    const lb=P.rvLoan*Math.max(0,Math.min(1,(rentI-i)/Math.max(1,rentI-NOW_IDX))); veq=Math.max(0,v-lb); }
+  mini(640,"Vegas house (equity)",veq,P.rvValue*Math.pow(1.01,(Math.min(sellI,P.birthIdx+P.horizon*12)-NOW_IDX)/12),"sold");
+  let heq=0; if(P.hpPrice>0&&i>=P.hpBuyIdx){ heq=P.hpDownAmt+(P.hpPrice-P.hpDownAmt)*Math.min(1,(i-P.hpBuyIdx)/((+S.hpTerm)*12)); }
+  mini(814,"Your home (equity)",heq,Math.max(1,P.hpPrice),P.hpPrice>0?"not bought yet":"no purchase");
+  // readout
+  const age=Math.floor((i-P.birthIdx)/12), yr=Math.floor(i/12);
+  const el=document.getElementById("flowAge"); if(el) el.textContent="Age "+age+" · "+yr+" · "+flowPhaseName(P,i);
+}
+function flowTick(t){
+  if(!flowPlaying) return;
+  const dt=Math.min(0.1,(t-flowLastT)/1000)||0; flowLastT=t; flowDash+=dt*30;
+  flowPos+=dt*24;                                                   // 2 years per second
+  const sc=document.getElementById("flowScrub");
+  if(FT&&flowPos>=FT.T.length-1){ flowPos=FT.T.length-1; flowPlaying=false; document.getElementById("flowPlay").textContent="▶ Replay"; }
+  if(sc) sc.value=Math.round(flowPos);
+  drawFlow(flowPos);
+  if(flowPlaying) requestAnimationFrame(flowTick);
+}
+function setTab(flow){
+  document.querySelectorAll(".wrap > .panel").forEach(pn=>{
+    if(pn.id==="flowPanel") pn.style.display=flow?"":"none";
+    else pn.style.display=flow?"none":"";
+  });
+  const hdr=document.querySelector(".wrap > .panel:not(#flowPanel)"); if(hdr&&flow) hdr.style.display="";
+  document.getElementById("tabFlow").style.borderColor=flow?"var(--amber)":"var(--line)";
+  document.getElementById("tabDash").style.borderColor=flow?"var(--line)":"var(--amber)";
+  if(flow){ buildFlowTrace(); if(flowPos===0&&FT&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches){ flowPlaying=true; flowLastT=performance.now(); requestAnimationFrame(flowTick); } else drawFlow(flowPos); }
+}
+document.getElementById("tabFlow").onclick=()=>setTab(true);
+document.getElementById("tabDash").onclick=()=>setTab(false);
+document.getElementById("flowPlay").onclick=()=>{ if(!FT) buildFlowTrace();
+  if(flowPos>=FT.T.length-1) flowPos=0;
+  flowPlaying=!flowPlaying; document.getElementById("flowPlay").textContent=flowPlaying?"❚❚ Pause":"▶ Play";
+  if(flowPlaying){ flowLastT=performance.now(); requestAnimationFrame(flowTick); } };
+document.getElementById("flowScrub").addEventListener("input",function(){ flowPlaying=false; document.getElementById("flowPlay").textContent="▶ Play"; flowPos=+this.value; drawFlow(flowPos); });
+
 // ============================ UI WIRING ============================
 function build() {
   const box=document.getElementById("controls"); box.innerHTML="";
@@ -497,9 +654,22 @@ function build() {
     else if (c.type==="month"){ inp=document.createElement("input"); inp.type="month"; }
     else { inp=document.createElement("select"); (c.none?["none",...GRADES]:GRADES).forEach(g=>{const o=document.createElement("option"); o.value=g; o.textContent=g==="none"?"— none —":g; inp.appendChild(o);}); }
     inp.id="c_"+c.id; inp.value=S[c.id];
-    inp.addEventListener("input",()=>{ S[c.id]=inp.value; refresh(c); });
+    inp.addEventListener("input",()=>{
+      if (c.id==="ssAge") {                                      // linked sliders: rescale the benefit actuarially on a user drag
+        const b67 = (+S.ss)/(SSF[+S.ssAge]||1);
+        const ns = Math.round(b67*(SSF[+inp.value]||1)/500)*500;
+        S.ssAge = inp.value; S.ss = String(ns);
+        const se = document.getElementById("c_ss"); if (se) se.value = ns;
+      } else S[c.id]=inp.value;
+      refresh(c); });
     d.appendChild(inp);
     if (c.id==="liveOn") { const q=document.createElement("div"); q.id="qol";
+      q.style.cssText="margin-top:4px;font:11.5px ui-monospace,monospace;color:var(--muted);line-height:1.4;";
+      d.appendChild(q); }
+    if (c.id==="ssAge") { const q=document.createElement("div"); q.id="ssNote";
+      q.style.cssText="margin-top:4px;font:11.5px ui-monospace,monospace;color:var(--muted);line-height:1.4;";
+      d.appendChild(q); }
+    if (c.id==="bridge") { const q=document.createElement("div"); q.id="brNote";
       q.style.cssText="margin-top:4px;font:11.5px ui-monospace,monospace;color:var(--muted);line-height:1.4;";
       d.appendChild(q); }
     if (c.id==="sellYr") { const q=document.createElement("div"); q.id="sellNote";
@@ -518,6 +688,8 @@ function refresh(changed) {
   CTRLS.filter(c=>c.id).forEach(c=>{ const v=document.getElementById("v_"+c.id); if(v) v.textContent = c.type==="range"?c.fmt(+S[c.id]):""; });
   const pinCtl=document.getElementById("c_pin"); if (pinCtl) pinCtl.disabled = S.nextGrade==="none";
   try { compute(); } catch(e){ console.error(e); }
+  try { const fp=document.getElementById("flowPanel");
+    if (fp && fp.style.display!=="none") { buildFlowTrace(); drawFlow(flowPos); } } catch(e){}
   if (changed) history.replaceState(null,"","?"+new URLSearchParams(S).toString());
 }
 const SAVE_KEY = "retireopt-inputs";
