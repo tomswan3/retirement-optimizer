@@ -57,6 +57,23 @@
 <body>
 <div class="wrap">
 
+  <div class="row" id="tabBar">
+    <button id="tabDash" style="border-color:var(--amber)">Dashboard</button>
+    <button id="tabFlow">Money flow</button>
+  </div>
+
+  <div class="panel" id="flowPanel" style="display:none">
+    <div class="eyebrow">Where your money flows, year by year — earliest-exit plan with your current sliders</div>
+    <canvas id="flowCv" width="1000" height="430" style="width:100%;display:block;margin-top:6px"></canvas>
+    <div class="row" style="margin-top:6px;align-items:center">
+      <button id="flowPlay">▶ Play</button>
+      <input id="flowScrub" type="range" min="0" max="100" value="0" style="flex:1;accent-color:#FFB454">
+      <span class="eyebrow" id="flowAge" style="min-width:230px;text-align:right"></span>
+    </div>
+    <div class="foot" style="margin-top:4px">Each pipe is money arriving in that year — thicker means more. It pools as income, then splits: most is spent on life, the rest tops up the tank. The big tank is your investments; the lighter layer at the bottom is the part you can use before 59½ without penalty. Pension, VA and Social Security are springs — they never run dry. The tank can. Press play and watch your whole plan happen.</div>
+  </div>
+
+
   <div class="panel">
     <div class="eyebrow">Military retirement timing optimizer</div>
     <h1>High-3 pension vs. civilian career — when should you get out?</h1>
@@ -204,7 +221,7 @@ function basePay(i, P) {
 function high3(retIdx, P) { let s=0; for (let i=retIdx-36;i<retIdx;i++) s+=basePay(i,P); return s/36; }
 function multiplier(retIdx, P) { return 0.025 * (retIdx - P.basdIdx) / 12; }
 
-function evaluate(retIdx, P) {
+function evaluate(retIdx, P, T) {
   const pensionMo = high3(retIdx,P) * multiplier(retIdx,P);
   const g1 = 1/(1-P.tax);                                  // gross-up for fully tax-free streams
   const gSS = (1-0.85*P.tax)/(1-P.tax);                    // SS: max 85% taxable
@@ -235,25 +252,25 @@ function evaluate(retIdx, P) {
   let mN=0;
   const span=(o,c)=>{ if(c<o.lo)o.lo=c; if(c>o.hi)o.hi=c; };
   for (let i=NOW_IDX; i<horizon; i++) {
-    let cash;
-    if (i < retIdx) cash = basePay(i,P) + P.allow*g1;
-    else { cash = pensionMo + vaEff; if (i < civEnd) cash += (P.sal/12) * Math.pow(1+P.growth, (i-retIdx)/12); }
+    let cash; const c_ = T ? {} : null;
+    if (i < retIdx) { cash = basePay(i,P) + P.allow*g1; if (c_) c_.mil = cash; }
+    else { cash = pensionMo + vaEff; if (c_) { c_.pen = pensionMo; c_.va = vaEff; } if (i < civEnd) { const s_ = (P.sal/12) * Math.pow(1+P.growth, (i-retIdx)/12); cash += s_; if (c_) c_.sal = s_; } }
     if (P.hpPrice>0 && i===P.hpBuyIdx) { if (nest < P.hpDownAmt) hpShort=true; nest = Math.max(0, nest - P.hpDownAmt); }
     if (i === sellIdx) { nest += rvProceeds; acc += rvProceeds; }                                   // sale: net proceeds join investments, rent ends
-    if (i < sellIdx) cash += (i >= rentStart) ? P.rent : P.rentPre;
-    if (i >= ssIdx) cash += P.ss/12*gSS;
+    if (i < sellIdx) { const r_ = (i >= rentStart) ? P.rent : P.rentPre; cash += r_; if (c_) c_.rent = r_; }
+    if (i >= ssIdx) { cash += P.ss/12*gSS; if (c_) c_.ss = P.ss/12*gSS; }
     const working = i >= retIdx && i < civEnd;
     if (i < mainStart) {
       if (i >= workEnd && P.bridge > 0) {                                    // bridge: pull a fixed amount before the main draw begins
         nest = nest*rm; acc = Math.min(acc*rm, nest);
-        const w = Math.min(P.bridge/12, Math.max(nest,0)); cash += w*gDraw; nest -= w; draw59(w, i);
+        const w = Math.min(P.bridge/12, Math.max(nest,0)); cash += w*gDraw; nest -= w; draw59(w, i); if (c_) c_.draw = w*gDraw;
         if (nest <= 0.5) { if (outIdx===null) outIdx = i; if (brShortAge===null) brShortAge = (i - P.birthIdx)/12; }
       } else { const sv = (working ? Math.max(0, cash - P.liveOn/12) : cash*P.save);
-        nest = nest*rm + sv; acc = Math.min(acc*rm + sv, nest); }            // new savings assumed taxable/accessible
+        nest = nest*rm + sv; acc = Math.min(acc*rm + sv, nest); if (c_) c_.save = sv; }
     } else {                                                                   // drawdown phase: balance keeps compounding, fixed real withdrawal
       if (!nest65) { nest65 = nest; drawMo = nest*P.wd/12; }
       nest = nest*rm; acc = Math.min(acc*rm, nest);
-      if (nest > 0) { const w = Math.min(drawMo, nest); cash += w*gDraw; nest -= w; draw59(w, i); if (nest <= 0.5 && outIdx===null) outIdx = i; }
+      if (nest > 0) { const w = Math.min(drawMo, nest); cash += w*gDraw; nest -= w; draw59(w, i); if (c_) c_.draw = w*gDraw; if (nest <= 0.5 && outIdx===null) outIdx = i; }
     }
     if (i >= retIdx) { if (cash < minPost) minPost = cash;
       if (prevCash !== null && prevCash - cash > maxDrop) maxDrop = prevCash - cash; prevCash = cash; }
@@ -263,6 +280,7 @@ function evaluate(retIdx, P) {
     else if (i >= B0 && i < B1) { bS += cash; bN++; span(B,cash); }
     else if (i >= C0) { cS += cash; cN++; span(C,cash); }
     if (i >= P.firstIdx) { total += cash; npv += cash / Math.pow(dm, i-P.firstIdx); }
+    if (c_) { c_.cash = cash; c_.nest = nest; c_.acc = Math.min(acc, nest); c_.i = i; T.push(c_); }
   }
   if (!nest65) nest65 = nest;
   const nestEnd = nest, outAge = outIdx===null ? null : (outIdx - P.birthIdx)/12;
@@ -507,6 +525,118 @@ document.getElementById("btnUndo").onclick=()=>{
   refresh({id:"undo"});
 };
 
+// ============================ MONEY FLOW TAB ============================
+let FT=null, flowPos=0, flowPlaying=false, flowLastT=0, flowDash=0;
+const FC={w:'#6EB4FF', wSoft:'rgba(110,180,255,0.22)', wFill:'rgba(110,180,255,0.75)', wAcc:'rgba(126,217,160,0.55)', save:'#7ED9A0', spend:'#FFB454', txt:'#D7E2EF', mut:'#7C8DA6', ln:'#2A3B52', red:'#FF7A6E'};
+function buildFlowTrace(){
+  const P=params(); const T=[]; evaluate(P.firstIdx, P, T);
+  let maxNest=1, maxIn=1;
+  for(const c of T){ if(c.nest>maxNest) maxNest=c.nest;
+    const f=(c.mil||0)+(c.sal||0)+(c.pen||0)+(c.va||0)+(c.rent||0)+(c.ss||0)+(c.draw||0); if(f>maxIn) maxIn=f; }
+  FT={P,T,maxNest,maxIn};
+  const sc=document.getElementById("flowScrub"); if(sc){ sc.max=T.length-1; if(+sc.value>T.length-1) sc.value=0; }
+}
+function flowPhaseName(P,i){
+  const civEnd=P.birthIdx+P.civEnd*12, drawI=P.birthIdx+P.drawAge*12, ssI=P.birthIdx+P.ssAge*12;
+  const mainS=P.bridge>0?Math.max(drawI,ssI):drawI;
+  if(i<P.firstIdx) return "In uniform";
+  if(i<civEnd) return "Pension + civilian job";
+  if(i<mainS) return P.bridge>0?"Bridge years":"Between jobs and draws";
+  return i>=ssI?"Savings draw + Social Security":"Savings draw";
+}
+function pipe(ctx,x1,y1,x2,y2,v,maxV,color,on){
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.bezierCurveTo((x1+x2)/2,y1,(x1+x2)/2,y2,x2,y2);
+  if(on&&v>0){ ctx.strokeStyle=color; ctx.lineWidth=3+15*v/maxV; ctx.setLineDash([9,7]); ctx.lineDashOffset=-flowDash; }
+  else { ctx.strokeStyle=FC.ln; ctx.lineWidth=1.5; ctx.setLineDash([]); }
+  ctx.stroke(); ctx.setLineDash([]);
+}
+function drawFlow(k){
+  const cv=document.getElementById("flowCv"); if(!cv||!cv.getContext||!FT) return;
+  const ctx=cv.getContext("2d"); if(!ctx) return;
+  k=Math.max(0,Math.min(FT.T.length-1,Math.round(k)));
+  const c=FT.T[k], P=FT.P, i=c.i;
+  ctx.clearRect(0,0,1000,430); ctx.font="12px ui-monospace,monospace"; ctx.textBaseline="middle";
+  const srcs=[["Military paycheck",c.mil],["Civilian paycheck",c.sal],["Pension",c.pen],["VA disability",c.va],["Rental",c.rent],["Social Security",c.ss]];
+  srcs.forEach((srow,n)=>{
+    const y=52+n*42, v=srow[1]||0, on=v>0;
+    pipe(ctx,242,y,398,170,v,FT.maxIn,FC.w,on);
+    ctx.fillStyle=on?FC.txt:FC.mut; ctx.textAlign="left";
+    ctx.fillText(srow[0]+(on?"  $"+Math.round(v*12/1000)+"K/yr":""),14,y);
+  });
+  // income pool
+  ctx.fillStyle=FC.wSoft; ctx.strokeStyle=FC.ln;
+  ctx.beginPath(); ctx.roundRect(398,60,26,240,8); ctx.fill(); ctx.stroke();
+  const inc=c.cash||0;
+  ctx.save(); ctx.translate(411,180); ctx.rotate(-Math.PI/2); ctx.textAlign="center"; ctx.fillStyle=FC.txt;
+  ctx.fillText("income  $"+Math.round(inc*12/1000)+"K/yr",0,0); ctx.restore();
+  // spending drain
+  const spend=Math.max(0,inc-(c.save||0));
+  pipe(ctx,411,300,300,386,spend,FT.maxIn,FC.spend,spend>0);
+  ctx.fillStyle=FC.spend; ctx.textAlign="center"; ctx.fillText("Life & spending  $"+Math.round(spend*12/1000)+"K/yr",300,408);
+  // savings into tank
+  pipe(ctx,424,80,636,86,c.save||0,FT.maxIn,FC.save,(c.save||0)>0);
+  if((c.save||0)>0){ ctx.fillStyle=FC.save; ctx.fillText("saving $"+Math.round((c.save||0)*12/1000)+"K/yr",452,66); }
+  // draw back from tank
+  pipe(ctx,636,230,424,210,c.draw||0,FT.maxIn,FC.w,(c.draw||0)>0);
+  if((c.draw||0)>0){ ctx.fillStyle=FC.w; ctx.textAlign="right"; ctx.fillText("from the tank  $"+Math.round((c.draw||0)*12/1000)+"K/yr",630,252); ctx.textAlign="left"; }
+  // the tank
+  ctx.strokeStyle=FC.ln; ctx.lineWidth=2; ctx.beginPath(); ctx.roundRect(636,50,328,270,10); ctx.stroke();
+  const H=262, lvl=Math.max(0,c.nest/FT.maxNest)*H, aLvl=Math.max(0,c.acc/FT.maxNest)*H;
+  ctx.fillStyle=FC.wFill; ctx.fillRect(640,316-lvl,320,lvl);
+  if (i < P.birthIdx+714) { ctx.fillStyle=FC.wAcc; ctx.fillRect(640,316-aLvl,320,aLvl); }
+  ctx.textAlign="center";
+  if(c.nest>1000){ ctx.fillStyle=FC.txt; ctx.font="bold 15px ui-monospace,monospace";
+    ctx.fillText("Investments  $"+(c.nest/1e6).toFixed(2)+"M",800,Math.min(306,330-lvl-14));
+    ctx.font="12px ui-monospace,monospace";
+    if(i < P.birthIdx+714) { ctx.fillStyle="#0D1420"; if(aLvl>18) ctx.fillText("ok before 59½: "+(c.acc>=995000?"$"+(c.acc/1e6).toFixed(1)+"M":"$"+Math.round(c.acc/1000)+"K"),800,308); }
+  } else { ctx.fillStyle=FC.red; ctx.font="bold 15px ui-monospace,monospace"; ctx.fillText("EMPTY",800,180); ctx.font="12px ui-monospace,monospace"; }
+  // mini tanks: vegas + home
+  function mini(x,labelTxt,val,maxV,soldTxt){
+    ctx.strokeStyle=FC.ln; ctx.lineWidth=1.5; ctx.beginPath(); ctx.roundRect(x,338,150,78,6); ctx.stroke();
+    const h=Math.max(0,Math.min(1,val/maxV))*70;
+    ctx.fillStyle=FC.wSoft; ctx.fillRect(x+3,413-h,144,h);
+    ctx.fillStyle=val>1000?FC.txt:FC.mut; ctx.textAlign="center";
+    ctx.fillText(labelTxt,x+75,352);
+    ctx.fillText(val>1000?"$"+Math.round(val/1000)+"K":soldTxt,x+75,398);
+  }
+  const sellI=P.sellYr>2026?P.sellYr*12:Infinity, rentI=P.rentYr*12;
+  let veq=0; if(i<sellI){ const v=P.rvValue*Math.pow(1.01,(i-NOW_IDX)/12);
+    const lb=P.rvLoan*Math.max(0,Math.min(1,(rentI-i)/Math.max(1,rentI-NOW_IDX))); veq=Math.max(0,v-lb); }
+  mini(640,"Vegas house (equity)",veq,P.rvValue*Math.pow(1.01,(Math.min(sellI,P.birthIdx+P.horizon*12)-NOW_IDX)/12),"sold");
+  let heq=0; if(P.hpPrice>0&&i>=P.hpBuyIdx){ heq=P.hpDownAmt+(P.hpPrice-P.hpDownAmt)*Math.min(1,(i-P.hpBuyIdx)/((+S.hpTerm)*12)); }
+  mini(814,"Your home (equity)",heq,Math.max(1,P.hpPrice),P.hpPrice>0?"not bought yet":"no purchase");
+  // readout
+  const age=Math.floor((i-P.birthIdx)/12), yr=Math.floor(i/12);
+  const el=document.getElementById("flowAge"); if(el) el.textContent="Age "+age+" · "+yr+" · "+flowPhaseName(P,i);
+}
+function flowTick(t){
+  if(!flowPlaying) return;
+  const dt=Math.min(0.1,(t-flowLastT)/1000)||0; flowLastT=t; flowDash+=dt*30;
+  flowPos+=dt*24;                                                   // 2 years per second
+  const sc=document.getElementById("flowScrub");
+  if(FT&&flowPos>=FT.T.length-1){ flowPos=FT.T.length-1; flowPlaying=false; document.getElementById("flowPlay").textContent="▶ Replay"; }
+  if(sc) sc.value=Math.round(flowPos);
+  drawFlow(flowPos);
+  if(flowPlaying) requestAnimationFrame(flowTick);
+}
+function setTab(flow){
+  document.querySelectorAll(".wrap > .panel").forEach(pn=>{
+    if(pn.id==="flowPanel") pn.style.display=flow?"":"none";
+    else pn.style.display=flow?"none":"";
+  });
+  const hdr=document.querySelector(".wrap > .panel:not(#flowPanel)"); if(hdr&&flow) hdr.style.display="";
+  document.getElementById("tabFlow").style.borderColor=flow?"var(--amber)":"var(--line)";
+  document.getElementById("tabDash").style.borderColor=flow?"var(--line)":"var(--amber)";
+  if(flow){ buildFlowTrace(); if(flowPos===0&&FT&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches){ flowPlaying=true; flowLastT=performance.now(); requestAnimationFrame(flowTick); } else drawFlow(flowPos); }
+}
+document.getElementById("tabFlow").onclick=()=>setTab(true);
+document.getElementById("tabDash").onclick=()=>setTab(false);
+document.getElementById("flowPlay").onclick=()=>{ if(!FT) buildFlowTrace();
+  if(flowPos>=FT.T.length-1) flowPos=0;
+  flowPlaying=!flowPlaying; document.getElementById("flowPlay").textContent=flowPlaying?"❚❚ Pause":"▶ Play";
+  if(flowPlaying){ flowLastT=performance.now(); requestAnimationFrame(flowTick); } };
+document.getElementById("flowScrub").addEventListener("input",function(){ flowPlaying=false; document.getElementById("flowPlay").textContent="▶ Play"; flowPos=+this.value; drawFlow(flowPos); });
+
 // ============================ UI WIRING ============================
 function build() {
   const box=document.getElementById("controls"); box.innerHTML="";
@@ -558,6 +688,8 @@ function refresh(changed) {
   CTRLS.filter(c=>c.id).forEach(c=>{ const v=document.getElementById("v_"+c.id); if(v) v.textContent = c.type==="range"?c.fmt(+S[c.id]):""; });
   const pinCtl=document.getElementById("c_pin"); if (pinCtl) pinCtl.disabled = S.nextGrade==="none";
   try { compute(); } catch(e){ console.error(e); }
+  try { const fp=document.getElementById("flowPanel");
+    if (fp && fp.style.display!=="none") { buildFlowTrace(); drawFlow(flowPos); } } catch(e){}
   if (changed) history.replaceState(null,"","?"+new URLSearchParams(S).toString());
 }
 const SAVE_KEY = "retireopt-inputs";
