@@ -70,7 +70,7 @@
       <input id="flowScrub" type="range" min="0" max="100" value="0" style="flex:1;accent-color:#FFB454">
       <span class="eyebrow" id="flowAge" style="min-width:230px;text-align:right"></span>
     </div>
-    <div class="foot" style="margin-top:4px">Each pipe is money arriving in that year — thicker means more. It pools as income, then splits: most is spent on life, the rest tops up the tank. The big tank is your investments; the lighter layer at the bottom is the part you can use before 59½ without penalty. Pension, VA and Social Security are springs — they never run dry. The tank can. Press play and watch your whole plan happen.</div>
+    <div class="foot" style="margin-top:4px">Each pipe is money arriving in that year — thicker means more. It pools as income, then splits: most is spent on life, the rest tops up the tank. The big tank is your investments; the lighter layer at the bottom is the part you can use before 59½ without penalty. Pension, VA and Social Security are springs — they never run dry. The tank can. The amber dashed line is the lean case: the very same plan if investments only grow 2% after inflation — if that line stays above empty, the plan survives a bad era. Press play and watch your whole plan happen.</div>
   </div>
 
 
@@ -530,10 +530,11 @@ let FT=null, flowPos=0, flowPlaying=false, flowLastT=0, flowDash=0;
 const FC={w:'#6EB4FF', wSoft:'rgba(110,180,255,0.22)', wFill:'rgba(110,180,255,0.75)', wAcc:'rgba(126,217,160,0.55)', save:'#7ED9A0', spend:'#FFB454', txt:'#D7E2EF', mut:'#7C8DA6', ln:'#2A3B52', red:'#FF7A6E'};
 function buildFlowTrace(){
   const P=params(); const T=[]; evaluate(P.firstIdx, P, T);
+  const TS=[]; evaluate(P.firstIdx, {...P, ret:0.02}, TS);                  // ghost: same plan if returns are only 2% real
   let maxNest=1, maxIn=1;
   for(const c of T){ if(c.nest>maxNest) maxNest=c.nest;
     const f=(c.mil||0)+(c.sal||0)+(c.pen||0)+(c.va||0)+(c.rent||0)+(c.ss||0)+(c.draw||0); if(f>maxIn) maxIn=f; }
-  FT={P,T,maxNest,maxIn};
+  FT={P,T,TS,maxNest,maxIn};
   const sc=document.getElementById("flowScrub"); if(sc){ sc.max=T.length-1; if(+sc.value>T.length-1) sc.value=0; }
 }
 function flowPhaseName(P,i){
@@ -590,6 +591,18 @@ function drawFlow(k){
     ctx.font="12px ui-monospace,monospace";
     if(i < P.birthIdx+714) { ctx.fillStyle="#0D1420"; if(aLvl>18) ctx.fillText("ok before 59½: "+(c.acc>=995000?"$"+(c.acc/1e6).toFixed(1)+"M":"$"+Math.round(c.acc/1000)+"K"),800,308); }
   } else { ctx.fillStyle=FC.red; ctx.font="bold 15px ui-monospace,monospace"; ctx.fillText("EMPTY",800,180); ctx.font="12px ui-monospace,monospace"; }
+  // ghost water line: the 2%-returns lean case
+  const g=FT.TS[Math.min(k,FT.TS.length-1)];
+  if(g){
+    const gl=Math.max(0,Math.min(1,g.nest/FT.maxNest))*H;
+    ctx.strokeStyle=FC.spend; ctx.lineWidth=1.5; ctx.setLineDash([6,5]);
+    ctx.beginPath(); ctx.moveTo(640,316-gl); ctx.lineTo(960,316-gl); ctx.stroke(); ctx.setLineDash([]);
+    ctx.font="11px ui-monospace,monospace"; ctx.textAlign="right";
+    if(g.nest>1000){ ctx.fillStyle=FC.spend;
+      ctx.fillText("lean case (2% returns): "+(g.nest>=995000?"$"+(g.nest/1e6).toFixed(1)+"M":"$"+Math.round(g.nest/1000)+"K"), 952, gl>24?316-gl-8:316-gl-8); }
+    else { ctx.fillStyle=FC.red; ctx.fillText(g.outAgeTxt||"lean case (2% returns): empty",952,304); }
+    ctx.font="12px ui-monospace,monospace";
+  }
   // mini tanks: vegas + home
   function mini(x,labelTxt,val,maxV,soldTxt){
     ctx.strokeStyle=FC.ln; ctx.lineWidth=1.5; ctx.beginPath(); ctx.roundRect(x,338,150,78,6); ctx.stroke();
