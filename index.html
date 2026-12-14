@@ -579,7 +579,14 @@ function drawFlow(k){
   if((c.save||0)>0){ ctx.fillStyle=FC.save; ctx.fillText("saving $"+Math.round((c.save||0)*12/1000)+"K/yr",452,66); }
   // draw back from tank
   pipe(ctx,636,230,424,210,c.draw||0,FT.maxIn,FC.w,(c.draw||0)>0);
-  if((c.draw||0)>0){ ctx.fillStyle=FC.w; ctx.textAlign="right"; ctx.fillText("from the tank  $"+Math.round((c.draw||0)*12/1000)+"K/yr",630,252); ctx.textAlign="left"; }
+  if((c.draw||0)>0){
+    const civEndI=P.birthIdx+P.civEnd*12, drawI=P.birthIdx+P.drawAge*12, ssI=P.birthIdx+P.ssAge*12;
+    const mainS=P.bridge>0?Math.max(drawI,ssI):drawI;
+    const isBr = P.bridge>0 && i<mainS;
+    const toAge = Math.round((mainS-P.birthIdx)/12);
+    ctx.fillStyle=FC.w; ctx.textAlign="right";
+    ctx.fillText((isBr?"BRIDGE from the tank  $":"steady draw  $")+Math.round((c.draw||0)*12/1000)+"K/yr"+(isBr?"  (carries you to "+toAge+")":""),630,252);
+    ctx.textAlign="left"; }
   // the tank
   ctx.strokeStyle=FC.ln; ctx.lineWidth=2; ctx.beginPath(); ctx.roundRect(636,50,328,270,10); ctx.stroke();
   const H=262, lvl=Math.max(0,c.nest/FT.maxNest)*H, aLvl=Math.max(0,c.acc/FT.maxNest)*H;
