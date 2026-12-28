@@ -29,6 +29,11 @@
   .ctl label { display:flex; justify-content:space-between; align-items:baseline; }
   .ctl .val { font:13px ui-monospace,monospace; }
   .ctl input[type=range] { width:100%; accent-color:var(--amber); }
+  .ctl .val { transition:color .2s, text-shadow .2s; }
+  .ctl.typ .val { color:var(--green); text-shadow:0 0 8px rgba(126,217,160,.85); }
+  .band { position:relative; height:4px; margin:1px 8px 0; }
+  .band i { position:absolute; top:0; height:4px; min-width:4px; border-radius:2px; background:var(--green); opacity:.45; }
+  .ctl.typ .band i { opacity:1; box-shadow:0 0 8px 1px rgba(126,217,160,.75); }
   .ctl input[type=month], .ctl input[type=number], .ctl select {
     width:100%; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:4px; padding:5px 6px; font:13px ui-monospace,monospace; }
   .sec { font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:var(--amber); margin:0 0 10px; padding-bottom:6px; border-bottom:1px solid var(--line); }
@@ -88,9 +93,10 @@
   </div>
 
   <div class="panel">
-    <div class="eyebrow">Optimizer — searches exit date, stop-work age, bridge, SS claim age and rental sale for the chosen goal</div>
+    <div class="eyebrow">Optimizer — finds slider settings that meet the chosen goal</div>
     <div class="row" style="margin-top:8px">
-      <select id="optObj" style="background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:6px;font:12.5px ui-monospace,monospace">
+      <select id="optObj" style="max-width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:6px;font:12.5px ui-monospace,monospace">
+        <option value="even">Even income for life</option>
         <option value="asap">Retire ASAP on a floor</option>
         <option value="maxfloor">Max guaranteed floor (keep my dates)</option>
         <option value="estate">Max estate on a floor</option>
@@ -106,7 +112,7 @@
       <span class="eyebrow" id="optStatus"></span>
     </div>
     <div id="optOut" style="margin-top:8px;overflow-x:auto"></div>
-    <div class="foot" style="margin-top:6px">The floor is checked against EVERY year of income from military exit to the plan age (monthly, annualized) — not phase averages. SS claim ages are tried with actuarially adjusted amounts derived from your SS inputs. Withdrawal rate stays at your slider value. The exit selector either fixes the military retirement date or lets the optimizer search it. Apply writes the winning values to the sliders; the exit date is shown in each result row.</div>
+    <div class="foot" style="margin-top:6px">The floor is checked against EVERY year of income from military exit to the plan age (monthly, annualized) — not phase averages. SS claim ages are tried with actuarially adjusted amounts derived from your SS inputs. Withdrawal rate stays at your slider value in every mode except Even income. <b>Even income</b> keeps your SS age and rental plan, and sets three things so you can spend about the same every year from military exit on: what you live on while working (the rest is saved), the bridge draw until Social Security, and the withdrawal rate after. It aims for the floor and no higher, leaving anything extra invested. The floor starts at your target income. The exit selector either fixes the military retirement date or lets the optimizer search it. Apply writes the winning values to the sliders; the exit date is shown in each result row (Even income also sets your earliest exit to it).</div>
   </div>
 
   <div class="panel">
@@ -119,6 +125,7 @@
   </div>
 
   <div class="panel">
+    <div class="foot" style="margin:0 0 10px"><span style="color:var(--green);text-shadow:0 0 8px rgba(126,217,160,.85)">Green</span> marks a typical planning range. The number glows when you are inside it. No green means it depends on you.</div>
     <div class="grid" id="controls"></div>
     <div class="row" style="margin-top:12px">
       <button id="btnLink">Copy shareable link</button>
@@ -173,10 +180,10 @@ const CTRLS = [
   {id:"allow", name:"BAH + BAS while serving", type:"range", min:0, max:8000, step:100, def:3500, fmt:v=>"$"+v.toLocaleString()+"/mo"},
   {sec:"Civilian career"},
   {id:"sal",   name:"Civilian salary at exit (gross)", type:"range", min:50000, max:400000, step:5000, def:150000, fmt:v=>"$"+Math.round(v/1000)+"K"},
-  {id:"growth",name:"Civilian raises (real)", type:"range", min:0, max:10, step:0.25, def:2.5, fmt:v=>v.toFixed(2)+"%/yr"},
+  {id:"growth",name:"Civilian raises (real)", type:"range", min:0, max:10, step:0.25, def:1.5, fmt:v=>v.toFixed(2)+"%/yr"},
   {id:"match", name:"Employer 401(k) match", type:"range", min:0, max:10, step:0.5, def:0, fmt:v=>v?v+"% of salary":"none"},
   {id:"civEnd",name:"Stop working at age", type:"range", min:45, max:75, step:1, def:60, fmt:v=>"age "+v},
-  {id:"liveOn", name:"Live on while working (save the rest)", type:"range", min:100000, max:400000, step:5000, def:150000, fmt:v=>"$"+Math.round(v/1000)+"K/yr"},
+  {id:"liveOn", name:"Live on while working (save the rest)", type:"range", min:100000, max:400000, step:1000, def:150000, fmt:v=>"$"+Math.round(v/1000)+"K/yr"},
   {sec:"Taxes (salary-equivalence)"},
   {id:"taxRate", name:"Tax rate while working (equivalence)", type:"range", min:0, max:40, step:1, def:24, fmt:v=>v+"%"},
   {id:"taxRet", name:"Tax rate after paychecks stop", type:"range", min:0, max:40, step:1, def:22, fmt:v=>v+"%"},
@@ -188,9 +195,9 @@ const CTRLS = [
   {id:"brokPct",name:"Brokerage share today", type:"range", min:0, max:100, step:5, def:20, fmt:v=>v+"%"},
   {id:"accessPct",name:"Accessible before 59½", type:"range", min:0, max:100, step:5, def:50, fmt:v=>v+"% of investments"},
   {sec:"Drawing it down"},
-  {id:"bridge", name:"Bridge draw (stop work → draw/SS)", type:"range", min:0, max:160000, step:5000, def:50000, fmt:v=>"$"+Math.round(v/1000)+"K/yr"},
+  {id:"bridge", name:"Bridge draw (stop work → draw/SS)", type:"range", min:0, max:160000, step:1000, def:50000, fmt:v=>"$"+Math.round(v/1000)+"K/yr"},
   {id:"drawAge",name:"Start drawing investments at age", type:"range", min:50, max:75, step:1, def:65, fmt:v=>"age "+v},
-  {id:"wd",    name:"Withdrawal rate", type:"range", min:2, max:6, step:0.25, def:4, fmt:v=>v.toFixed(2)+"%"},
+  {id:"wd",    name:"Withdrawal rate", type:"range", min:2, max:6, step:0.05, def:4, fmt:v=>v.toFixed(2)+"%"},
   {sec:"Social Security"},
   {id:"ss",    name:"Social Security", type:"range", min:0, max:70000, step:1000, def:30000, fmt:v=>"$"+Math.round(v/1000)+"K/yr"},
   {id:"ssAge", name:"Social Security start age", type:"range", min:62, max:70, step:1, def:67, fmt:v=>"age "+v},
@@ -550,7 +557,78 @@ function runOptimizer(){
   }
   st.textContent="Optimizing…"; setTimeout(step,0);
 }
+// ---- Even income: same spending while working, during the bridge, and for life ----
+// Smallest bridge and withdrawal rate that keep every year at L; null if L can't be sustained to the plan age.
+function evenPlan(P, ex, ce, L, stress){
+  const exitAge=(ex-P.birthIdx)/12, stop=Math.max(ce, exitAge), draw=Math.max(P.ssAge, Math.ceil(stop));
+  if (draw>75) return null;
+  const Q={...P, civEnd:ce, drawAge:draw, liveOn:Math.max(100000,L), bridge:0, wd:0.02};
+  let r=evaluate(ex,Q);
+  if (r.phWr && r.phWr[0]<L) return null;                                   // paychecks themselves fall short of L
+  const least=(lo,hi,ok)=>{ if(!ok(hi)) return null; while(lo<hi){ const m=(lo+hi)>>1; if(ok(m)) hi=m; else lo=m+1; } return lo; };
+  if (stop<P.ssAge) {
+    const cap=(()=>{ let b=160; while(b>0 && evaluate(ex,{...Q,bridge:b*1000}).brShortAge!=null) b--; return b; })();
+    const b=least(0,cap,k=>{ const e=evaluate(ex,{...Q,bridge:k*1000}); return !e.phAr || e.phAr[0]>=L; });
+    if (b===null) return null; Q.bridge=b*1000;
+  }
+  const live=w=>{ const e=evaluate(ex,{...Q,wd:w/2000}); return e.outAge==null ? e : null; };
+  const w=(()=>{ for(let k=40;k<=120;k++){ const e=live(k); if(!e) return null; if(e.phCr[0]>=L) return k; } return null; })();
+  if (w===null) return null; Q.wd=w/2000;
+  r=evaluate(ex,Q); const rS=evaluate(ex,{...Q, ret:0.02});
+  if (r.outAge!=null || r.minPost<L || (stress && rS.outAge!=null)) return null;
+  return {ex, ce, L, Q, r, rS};
+}
+function evenBest(P, ex, ce, goal, stress){                                  // the goal if reachable, else the highest even income ($1K steps)
+  const g=Math.ceil(goal/1000); let p=evenPlan(P,ex,ce,g*1000,stress); if (p) return p;
+  let lo=20, hi=g-1; while(lo<=hi){ const m=(lo+hi)>>1, t=evenPlan(P,ex,ce,m*1000,stress); if(t){ p=t; lo=m+1; } else hi=m-1; }
+  return p;
+}
+let evenRows=[];
+function runEven(){
+  const P=params(), goal=+document.getElementById("optFloor").value||0, stress=document.getElementById("optStress").checked;
+  const st=document.getElementById("optStatus"), out=document.getElementById("optOut"), sel=document.getElementById("optExit").value;
+  let exits=[]; for(let i=P.firstIdx;i<=P.lastIdx;i++) if(i%12===6||i===P.firstIdx||i===P.lastIdx) exits.push(i);
+  if (sel && sel!=="vary") exits=[+sel];
+  out.innerHTML=""; st.textContent="Optimizing…";
+  const mine=evenBest(P, exits[0], P.civEnd, goal, stress), alts=[]; let n=0, bestCe=99;
+  function step(){
+    const ex=exits[n++]; let lo=Math.max(45, Math.ceil((ex-P.birthIdx)/12)), hi=Math.min(75,bestCe-1), hit=null;
+    while(lo<=hi){ const m=(lo+hi)>>1, t=evenPlan(P,ex,m,Math.ceil(goal/1000)*1000,stress); if(t){ hit=t; hi=m-1; } else lo=m+1; }
+    if (hit){ bestCe=hit.ce; alts.push(hit); }                               // a later exit is listed only if it lets you stop work sooner
+    st.textContent="Optimizing… "+Math.round(100*n/exits.length)+"%";
+    if (n<exits.length){ setTimeout(step,0); return; }
+    show();
+  }
+  function show(){
+    const met=mine && mine.L>=goal;
+    evenRows=(mine?[mine]:[]).concat(alts.filter(a=>!(mine&&met&&a.ex===mine.ex&&a.ce===mine.ce)).slice(0,6));
+    st.textContent="Done";
+    const say=(c,t)=>'<div class="foot" style="margin:4px 0 8px;color:var(--'+c+')">'+t+'</div>';
+    const who=label(exits[0])+' exit, stop work at '+P.civEnd;
+    let h = !mine ? say("red","No even income works with your dates ("+who+").")
+      : met ? say("green",'Your dates ('+who+') can give you an even '+fmtK(mine.L)+'/yr to '+S.horizon+'.')
+      : say("amber",'With your dates ('+who+'), the highest even income is '+fmtK(mine.L)+'/yr — '+fmtK(goal-mine.L)+' short of '+fmtK(goal)+'. '+(alts.length?'The other rows reach it.':'No exit or stop-work age in range reaches it.'));
+    if (evenRows.length){
+      h+='<table><tr><th></th><th>Exit</th><th>Stop work</th><th>Live on while working</th><th>Bridge draw</th><th>Withdrawal rate</th><th>Income after work</th><th>Left @'+S.horizon+'</th><th>Left if 2% returns</th><th></th></tr>';
+      evenRows.forEach((x,k)=>{ const a=[x.r.phAr,x.r.phBr,x.r.phCr].filter(Boolean), lo=Math.min(...a.map(v=>v[0])), hi=Math.max(...a.map(v=>v[1]));
+        const isMine=mine&&k===0, works=x.r.phWr;
+        h+='<tr'+(isMine?' class="best"':'')+'><td>'+(isMine?'Your dates':'Option')+'</td><td>'+label(x.ex)+'</td><td>'+(works?x.ce:'at exit')+'</td><td>'+(works?fmtK(x.Q.liveOn)+'/yr':'—')+'</td><td>'+(x.Q.bridge?fmtK(x.Q.bridge)+'/yr to '+x.Q.drawAge:'none')+'</td><td>'+(x.Q.wd*100).toFixed(2)+'% from '+x.Q.drawAge+'</td><td>'+fmtR([lo,hi])+'</td><td>'+fmtM(x.r.nestEnd)+'</td><td>'+(x.rS.outAge!=null?'<span style="color:var(--red)">runs out @ '+Math.floor(x.rS.outAge)+'</span>':fmtM(x.rS.nestEnd))+'</td><td><button onclick="applyEven('+k+')">Apply</button></td></tr>'; });
+      h+='</table>'+(evenRows.some(x=>x.r.penalty>1)?say("red","At least one row takes some money before 59½ with the 10% penalty (already counted).") : '');
+    }
+    out.innerHTML=h;
+  }
+  setTimeout(step,0);
+}
 let preApply=null;
+function applyEven(k){
+  const x=evenRows[k]; if(!x) return;
+  preApply={...S}; document.getElementById("btnUndo").style.display="";
+  const mon=i=>Math.floor(i/12)+"-"+String(i%12+1).padStart(2,"0");
+  const vals={civEnd:x.ce, liveOn:x.Q.liveOn, bridge:x.Q.bridge, drawAge:x.Q.drawAge, wd:+(x.Q.wd*100).toFixed(2), first:mon(x.ex)};
+  if (x.ex>=mIdx(S.last)) vals.last=mon(x.ex+1);
+  for(const k2 in vals){ S[k2]=String(vals[k2]); const el=document.getElementById("c_"+k2); if(el) el.value=vals[k2]; }
+  refresh({id:"opt"});
+}
 function applyCombo(ce,b,sa,sy){
   preApply={...S};
   document.getElementById("btnUndo").style.display="";
@@ -558,7 +636,8 @@ function applyCombo(ce,b,sa,sy){
   for(const k in vals){ S[k]=String(vals[k]); const el=document.getElementById("c_"+k); if(el) el.value=vals[k]; }
   refresh({id:"opt"});
 }
-document.getElementById("btnOpt").onclick=runOptimizer;
+document.getElementById("btnOpt").onclick=()=>document.getElementById("optObj").value==="even"?runEven():runOptimizer();
+let floorEdited=false; document.getElementById("optFloor").addEventListener("input",()=>{ floorEdited=true; });
 document.getElementById("btnUndo").onclick=()=>{
   if(!preApply) return;
   for(const k in preApply){ S[k]=preApply[k]; const el=document.getElementById("c_"+k); if(el) el.value=preApply[k]; }
@@ -709,6 +788,21 @@ document.getElementById("flowPlay").onclick=()=>{ if(!FT) buildFlowTrace();
 document.getElementById("flowScrub").addEventListener("input",function(){ flowPlaying=false; document.getElementById("flowPlay").textContent="▶ Play"; flowPos=+this.value; drawFlow(flowPos); });
 
 // ============================ UI WIRING ============================
+// Typical planning ranges [low, high, why]. Only for sliders where outside evidence gives a sensible range; personal ones get none.
+const TYP = {
+  growth:[0.5,1.5,"US wages have grown roughly 1% a year above inflation over the long run. Promotions can beat that, but it is hard to count on for a whole career."],
+  ret:[3,4,"A cautious after-inflation range for a stock and bond mix. All-stock portfolios have averaged more historically, with much bigger swings."],
+  wd:[3.5,4,"Research on 30-year retirements puts a safe starting rate near 4%, and closer to 3.5% if the money must last longer."],
+  ssCut:[22,30,"Current law covers about 78% of benefits once the trust fund runs out in late 2032, and less in later decades."],
+  hcPre:[1000,3000,"TRICARE enrollment plus modest out-of-pocket costs."],
+  hcPost:[2500,5000,"Medicare Part B for one person, up to the first income surcharges."],
+  hpTi:[1.5,2.5,"Property tax plus insurance in many areas. Varies a lot by state."],
+  horizon:[90,100,"Planning past average life expectancy protects you from outliving the money."]
+};
+function markTypical() {
+  for (const id in TYP) { const el=document.getElementById("c_"+id), d=el&&el.parentNode; if(!d||!d.classList) continue;
+    d.classList.toggle("typ", +S[id]>=TYP[id][0]-1e-9 && +S[id]<=TYP[id][1]+1e-9); }
+}
 function build() {
   const box=document.getElementById("controls"); box.innerHTML=""; box.className="";
   let cur=box;
@@ -719,7 +813,7 @@ function build() {
     const d=document.createElement("div"); d.className="ctl";
     const lab=document.createElement("label"); const lw=document.createElement("span"); lw.className="lab";
     const nm=document.createElement("span"); nm.className="eyebrow"; nm.textContent=c.name; lw.appendChild(nm);
-    const help=document.createElement("div"); help.className="help"; help.innerHTML=HELP[c.id]||"";
+    const help=document.createElement("div"); help.className="help"; const ty=TYP[c.id]; help.innerHTML=(HELP[c.id]||"")+(ty?' <b style="color:var(--green)">Typical range: '+c.fmt(ty[0])+" to "+c.fmt(ty[1])+".</b> "+ty[2]:"");
     if (HELP[c.id]) { const ib=document.createElement("button"); ib.type="button"; ib.className="info"; ib.textContent="i"; ib.title="What does this mean?"; ib.setAttribute("aria-expanded","false");
       ib.onclick=()=>{ const o=!help.classList.contains("open"); help.classList.toggle("open",o); ib.setAttribute("aria-expanded",String(o)); }; lw.appendChild(ib); }
     const val=document.createElement("span"); val.className="val"; val.id="v_"+c.id; lab.append(lw,val); d.appendChild(lab); d.appendChild(help);
@@ -738,6 +832,8 @@ function build() {
       } else S[c.id]=inp.value;
       refresh(c); });
     d.appendChild(inp);
+    if (ty) { const bd=document.createElement("div"), m=document.createElement("i"), pc=v=>(v-c.min)/(c.max-c.min)*100; bd.className="band";
+      bd.title="Typical range: "+c.fmt(ty[0])+" to "+c.fmt(ty[1]); m.style.left=pc(ty[0])+"%"; m.style.width=(pc(ty[1])-pc(ty[0]))+"%"; bd.appendChild(m); d.appendChild(bd); }
     if (c.id==="liveOn") { const q=document.createElement("div"); q.id="qol";
       q.style.cssText="margin-top:4px;font:11.5px ui-monospace,monospace;color:var(--muted);line-height:1.4;";
       d.appendChild(q); }
@@ -761,7 +857,9 @@ function build() {
 }
 function refresh(changed) {
   CTRLS.filter(c=>c.id).forEach(c=>{ const v=document.getElementById("v_"+c.id); if(v) v.textContent = c.type==="range"?c.fmt(+S[c.id]):""; });
+  markTypical();
   const pinCtl=document.getElementById("c_pin"); if (pinCtl) pinCtl.disabled = S.nextGrade==="none";
+  if (!floorEdited) { const f=document.getElementById("optFloor"); if (f) f.value=S.target; }   // floor follows the target until edited
   try { compute(); } catch(e){ console.error(e); }
   try { const fp=document.getElementById("flowPanel");
     if (fp && fp.style.display!=="none") { buildFlowTrace(); drawFlow(flowPos); } } catch(e){}
