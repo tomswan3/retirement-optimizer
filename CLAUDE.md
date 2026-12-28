@@ -24,6 +24,7 @@ Never commit personal financial inputs, share links with settings, or real accou
 - Lifetime total and NPV count saved money once, when it is spent, plus what is left at the end.
 - VA below a 50% rating offsets the pension, so only its tax advantage counts. At 50% or more it stacks.
 - No pension before 20 years of service.
+- Claiming Social Security before 67 while working triggers the earnings test (`ssPaid`): benefits are withheld, then credited at 67.
 - Before 59½, only brokerage money and Roth contributions are penalty-free. Roth earnings and employer match are not.
 - The bridge runs from stop-work to the later of draw age and Social Security age.
 - Inputs live in the URL hash (`#`), never the query string, so they are not sent to the server. Links and saved data go through `setSafe`.

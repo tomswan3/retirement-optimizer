@@ -4,7 +4,7 @@ const src = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8").split
 const els = {}, mk = id => ({ id, value: "", style: {}, classList: { toggle(){}, contains(){} }, addEventListener(){}, appendChild(){}, append(){}, setAttribute(){}, getAttribute: () => null, getContext: () => null });
 const doc = { getElementById: i => els[i] ??= mk(i), createElement: () => mk("x"), createElementNS: () => mk("s"), querySelectorAll: () => [], querySelector: () => null };
 const load = () => new Function("document", "localStorage", "location", "history", "navigator", "window", "performance", "requestAnimationFrame",
-  src + ";return {S,evaluate,params,mIdx,evenPlan,setSafe,CTRLS,HELP,TYP}")(doc, { getItem: () => null, setItem(){}, removeItem(){} }, { search: "", hash: "", origin: "", pathname: "/" }, { replaceState(){} }, {}, { addEventListener(){}, matchMedia: () => ({ matches: true }) }, { now: () => 0 }, () => {});
+  src + ";return {S,evaluate,params,mIdx,evenPlan,evenBest,evenPick,SS_AGES,ssAt,setSafe,CTRLS,HELP,TYP}")(doc, { getItem: () => null, setItem(){}, removeItem(){} }, { search: "", hash: "", origin: "", pathname: "/" }, { replaceState(){} }, {}, { addEventListener(){}, matchMedia: () => ({ matches: true }) }, { now: () => 0 }, () => {});
 let fails = 0; const ok = (name, pass, info = "") => { console.log((pass ? "ok   " : "FAIL ") + name + (pass ? "" : "  " + info)); if (!pass) fails++; };
 const run = (over = {}, ret) => { const a = load(); Object.assign(a.S, over); const P = a.params(), T = []; if (ret) P.ret = ret; return { a, P, T, r: a.evaluate(P.firstIdx, P, T) }; };
 
@@ -26,6 +26,15 @@ ok("Social Security cut lowers income", run({ ssCut: "0" }).r.income65 > base.r.
 const e = base.a.evenPlan(base.P, base.P.firstIdx, base.P.civEnd, 150000, true);
 const T2 = []; if (e) base.a.evaluate(e.ex, e.Q, T2);
 ok("Even income holds every month after exit", !!e && T2.filter(c => c.i >= e.ex).every(c => (c.cash - (c.save || 0) - (c.stx || 0)) * 12 >= 149999));
+const pk = base.a.evenPick(base.P, base.P.firstIdx, 55, 150000, true), tried = base.a.SS_AGES.map(n => base.a.evenPlan({ ...base.P, ssAge: n, ss: base.a.ssAt(n) }, base.P.firstIdx, 55, 150000, true)).filter(Boolean);
+ok("Even income tries every Social Security age and keeps the best", !!pk && tried.length > 1 && pk.rS.nestEnd === Math.max(...tried.map(x => x.rS.nestEnd)) && pk.Q.ss === base.a.ssAt(pk.Q.ssAge));
+// earnings test: claim at 62, work to 65, wages kept flat
+const ssRun = (sal, ce, over = {}) => run({ ssAge: "62", ss: "21000", ssCut: "0", growth: "0", sal: String(sal), civEnd: String(ce), ...over }), at = (x, age) => x.T.find(c => c.i === x.P.birthIdx + age * 12 + 1).ss;
+ok("no withholding once work has stopped", ssRun(150000, 62).r.ssHeld === 0);
+ok("high salary withholds the whole benefit, credited in full at 67", at(ssRun(150000, 65), 63) === 0 && Math.abs(ssRun(150000, 65).r.ssAt67 - 21000 / 0.7 * (1 - 24 * 5 / 900)) < 1);
+ok("$1 withheld per $2 over the limit", Math.abs(ssRun(35560, 63).r.ssHeld - 5000) < 1);
+ok("no withholding under the limit", ssRun(25000, 66).r.ssHeld === 0);
+ok("no withholding from 67 on", at(ssRun(150000, 70, { ssAge: "67" }), 68) > 0 && ssRun(150000, 70, { ssAge: "67" }).r.ssHeld === 0);
 const s = load(); s.setSafe("horizon", "<img src=x>"); s.setSafe("wd", "999"); ok("bad link values are rejected or clamped", isFinite(+s.S.horizon) && +s.S.wd <= 6);
 const ids = s.CTRLS.filter(c => c.id); ok("every control has help text", ids.every(c => s.HELP[c.id]), ids.filter(c => !s.HELP[c.id]).map(c => c.id).join());
 ok("typical ranges fit their sliders", Object.entries(s.TYP).every(([k, v]) => { const c = ids.find(c => c.id === k); return c && v[0] >= c.min && v[1] <= c.max && v[0] < v[1]; }));
